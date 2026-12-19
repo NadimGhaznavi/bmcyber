@@ -25,7 +25,11 @@ Native Fail2ban ticket restoration may submit a fresh ban request.
 
 The service runs as root. Non-root clients connect through membership in the
 `bmcyber` group. The socket is `root:bmcyber`, mode `0660`, under the
-`root:bmcyber` runtime directory with mode `0750`. There is no TCP listener.
+`root:bmcyber` runtime directory with mode `0750`. The control service uses IPC only.
+
+The [optional HTTPS gateway]({{ site.baseurl }}{% link pages/installation.md %}#gateway)
+uses a separate Keepalived instance for `192.168.0.10` and HAProxy for TLS
+on port 9443. With no applications configured it denies every public request.
 
 ## Documentation
 
