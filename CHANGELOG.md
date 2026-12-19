@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Summary
+
+Successful installs and upgrades now print one confirmation line. If a
+check fails, operators see the failed command and its diagnostics.
+
+### Fixed
+
+- Capture routine dependency, configuration and client help output while
+  keeping all validation steps. Report both output streams on failure,
+  including partial results on timeout. Test the CLI with an offline
+  install and upgrade, failed validation and a timeout.
+
 ## [0.4.6] - 2026-12-19 @ 16:04
 
 ### Summary

@@ -29,8 +29,14 @@ def main(argv=None):
         installation = Installation(Path(__file__).resolve().parents[1])
         installation.apply(args.action, check=args.check)
     except (OSError, ValueError, TypeError, SyntaxError, NftablesError, subprocess.SubprocessError) as error:
-        parser.exit(1, localizer.text(DText.FAILURE, locale=language,
-                                    detail=f'{error} {getattr(error, "stderr", "")}') + '\n')
+        details = [str(error)]
+        for stream in (getattr(error, 'stdout', None), getattr(error, 'stderr', None)):
+            if stream:
+                # TimeoutExpired can carry partial bytes even in text mode.
+                if isinstance(stream, bytes):
+                    stream = stream.decode(errors='replace')
+                details.append(stream.rstrip())
+        parser.exit(1, localizer.text(DText.FAILURE, locale=language, detail='\n'.join(details)) + '\n')
     if args.check:
         message = localizer.text(DText.INSTALL_CHECKED, locale=language,
                                  action=args.action, destination=str(installation.destination))
