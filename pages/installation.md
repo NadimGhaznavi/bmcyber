@@ -7,8 +7,9 @@ translation_key: bmcyber-installation
 ---
 
 BMCyber is a single-host root systemd service plus a local Fail2ban action
-client. MyCount's flood detector remains in MyCount. SnakeWeb integration is
-outside this implementation.
+client. Two initially disabled MyCount jails use native systemd journal
+detection. See [MyCount integration]({{ site.baseurl }}{% link pages/mycount-integration.md %})
+for their policies and activation checks.
 
 ## Prerequisites
 
@@ -16,7 +17,15 @@ Use Linux with systemd, nftables timeout sets, Fail2ban, and Python 3.11 or
 newer, including the standard `venv` and `ensurepip` modules (on Debian,
 install the system `python3-venv` package). The installer checks host tools but
 does not install OS packages. It uses `/usr/sbin/nft` explicitly;
-`groupadd`, `systemctl` and `fail2ban-client` must also be available.
+`groupadd`, `systemctl`, `fail2ban-client` and `fail2ban-server` must also be available.
+
+The supported Fail2ban deployment uses the distribution's `/usr/bin/python3`
+interpreter. Install its native `python3-systemd` bindings (or distribution
+equivalent) in the host environment. BMCyber checks the server script's
+interpreter and opens the system journal with that host Python before changing
+files or stopping services. At least one readable runtime or persistent system
+journal file must exist. These bindings belong to Fail2ban, not BMCyber's venv.
+This checks journal readiness; application event matching is a separate integration.
 
 **Global PyZMQ is not required.** `requirements.txt` pins the tested PyZMQ
 version; installation and upgrade install it into
@@ -45,18 +54,22 @@ sudo scripts/uninstall.sh
 
 All three scripts support `--help`. `--check` validates without changing
 files, accounts, services, virtual environments or rules; it verifies host
-Python `venv`/`ensurepip` support without running pip. nftables preflight
+Python `venv`/`ensurepip` support, dependency declarations, existing venv integrity
+and Fail2ban journal access without running pip. nftables preflight
 still needs firewall inspection/check privileges. Invalid configuration or
 missing prerequisites fail before stopping services. Package-index
-availability and third-party imports are verified during the actual install,
-before the service is started.
+availability, `pip check` and deployed runtime imports are verified during the
+actual install, before the service is started. Editable dependencies and paths
+under `/opt/dev` are rejected. An incomplete owned venv or one that enables
+global site-packages is rejected rather than silently recreated.
 
 Installation copies application-owned source and `requirements.txt` into
 `/opt/prod/bmcyber`, creates or reuses the owned `.venv`, installs the
 declared Python requirements, verifies the deployed service and client imports,
-then creates the `bmcyber` system group when absent, writes only the named unit,
-filter, action and jail files, and starts BMCyber before loading its jail.
-Both the systemd service and the Fail2ban client (including its health probe)
+then creates the `bmcyber` system group when absent, writes only the named
+unit, action, MyCount filter and jail files, and starts BMCyber before loading
+the two owned jails. Both jails are disabled on a fresh installation.
+The systemd service, Fail2ban client (including its health probe) and service-control launcher
 use `/opt/prod/bmcyber/.venv/bin/python`, not system Python.
 The service runs as **root**, not a dedicated account. No `bmcyber` user is
 created. systemd creates `/run/bmcyber` as `root:bmcyber`, mode `0750`; a
@@ -68,17 +81,19 @@ are rejected.
 The installer refuses to overwrite unowned resources or virtual environments.
 Upgrade and reinstall reuse the owned `.venv`, synchronize pinned dependencies
 from the deployed `requirements.txt`, and preserve production JSON, operator
-data and the deployed MyCount jail. The installed environment is recorded as
+data and the current MyCount jail configuration. The installed environment is recorded as
 owned in `.installation-manifest.json`. `.deployment-version` advances only
 after dependency installation, deployed Python validation, service startup
 and a successful native IPC health probe. A failed deployment reports failure; file copying
 is not a transactional rollback. Inspect or retry the checkout after failure.
 
-Uninstall removes the owned unit, filter, action, jail, source payload,
+Uninstall removes the owned unit, action, MyCount filter/jail and source payload,
 installer-owned `.venv` and nftables table. It never deletes an unowned
 virtual environment. It preserves unrelated firewall tables and Fail2ban jails,
-production JSON, user data, and a copy of the MyCount jail under
-`conf/bmcyber-mycount.local`. It retains the system group and its memberships.
+production JSON, user data and the saved MyCount jail settings under
+`conf/mycount-jails.local`. It retains the system group and its memberships.
+Uninstall needs the native client when Fail2ban is running, but does not require
+journal bindings or a working BMCyber venv.
 An ownership manifest accounts for retained files and permits repeat uninstall
 or reinstall. The last-successful version marker is removed on uninstall.
 
@@ -113,9 +128,11 @@ sudo scripts/services restart
 sudo scripts/services stop
 ```
 
-Start brings up BMCyber, then Fail2ban, then reloads the named jail. Stop stops
-only the MyCount jail, then BMCyber, leaving unrelated Fail2ban jails running.
-Restart validates application and Fail2ban configuration before stopping.
+Start brings up BMCyber before Fail2ban and the two MyCount jails. Stop stops
+only those jails before BMCyber. Restart validates application and Fail2ban
+configuration first. Unrelated Fail2ban jails remain running.
+`scripts/services` always launches the installed `bmcyber.services` module with
+the production venv. Its systemd interface is also used by the installer.
 Add the account running any non-root action client to the `bmcyber` group and
 start a new login/session for its supplementary group membership to apply.
 
@@ -123,7 +140,7 @@ The installed client supports:
 
 ```sh
 /opt/prod/bmcyber/scripts/bmcyber-client health
-/opt/prod/bmcyber/scripts/bmcyber-client ban --ip 192.0.2.10 --source mycount
+/opt/prod/bmcyber/scripts/bmcyber-client ban --ip 192.0.2.10 --source operator
 ```
 
 The ban command is an example using a documentation address. The client also
@@ -142,10 +159,10 @@ request and reply, with a maximum frame size of 65,536 bytes. The envelope is:
 ```json
 {
   "protocol_version": 1,
-  "sender": "mycount-action",
+  "sender": "bmcyber-client",
   "target": "bmcyber",
   "method": "ban",
-  "payload": {"ip": "192.0.2.10", "source": "bmcyber-mycount"}
+  "payload": {"ip": "192.0.2.10", "source": "operator"}
 }
 ```
 
@@ -205,13 +222,6 @@ subprocess.run(['unshare', '-Urn', sys.executable, 'tests/live_firewall.py'], en
 PY
 ```
 
-`tests/live_fail2ban.py` uses the same guard and needs
-`BMCYBER_FAIL2BAN_ROOT` pointing to an extracted Fail2ban package tree. It
-starts a temporary daemon with a polling test jail and shortened durations,
-uses the production client with an injected temporary endpoint, and verifies
-native detection, exemptions and non-removal on ticket expiry, manual unban
-and jail stop. No host package or service installation is needed for that test.
-
 `tests/live_permissions.py` requires root and uses only temporary sockets to
 check a permitted non-root group member and an unrelated unprivileged account.
 `tests/live_service.py` requires explicit private mount/network namespace guards
@@ -222,15 +232,18 @@ The verified checks include native IPv4/IPv6 packet drop and expiry, repeated
 insertion, explicit adapter removal, unrelated-table preservation, root service
 start/stop/restart, actual IPC group permissions, malformed-message recovery,
 client error status, systemd unit verification, and install/upgrade/uninstall
-ownership and failure behavior using service fixtures. Native filter verification
-matches the two intended IPv4/IPv6 events in
-`tests/fixtures/security-events.log`, recognizes all eight timestamps and rejects
-six benign/invalid records.
+ownership and failure behavior using service fixtures. Application journal
+detection still requires the real-host acceptance described in the
+[integration guide]({{ site.baseurl }}{% link pages/mycount-integration.md %}).
 
-An actual systemd-managed installation on wintermute has not been performed.
-Before deployment, verify its package versions, actual MyCount log path,
-trusted proxy/client-IP configuration, administrative exemptions and complete
-install/upgrade/uninstall behavior on a disposable host with systemd.
+Installation tests also exercise a real offline wheel install and dependency
+upgrade, `pip check`, failed runtime imports, preserved success markers and
+service/client/control imports with the source checkout unavailable. Host
+journal preflight failure cases use fixtures; live journal access remains a
+deployment acceptance check.
+
+Before deployment, verify package versions, administrative exemptions and
+complete install/upgrade/uninstall behavior on a disposable host with systemd.
 
 ---
 
