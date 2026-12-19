@@ -4,10 +4,11 @@
 
 ### Summary
 
-Refactor installation and service controls around the updated BMForge contracts and add MyCount's journal-based abuse detection. Two initially disabled jails count collection requests and malformed submissions per IP, then reuse the existing acknowledged ban action and kernel-owned expiry.
+Refactor installation and service controls and add two initially disabled MyCount jails that use the existing ban action and kernel expiry. Refresh the pinned BMForge skills and add guidance for managing gateway credentials and tracing requirements to tests.
 
 ### Added
 
+- Pin BMForge Credentials `0.2.0` for delivery of externally issued TLS secrets and UP Docs `0.1.0` for linking gateway use cases to design, implementation and tests. This adds guidance and templates only.
 - Add a native journal-aware MyCount filter scoped to `mycount-server.service`, plus independent disabled flood (60 requests/60 seconds) and malformed-payload (5 events/60 seconds) jails. Match numeric IPv4/IPv6 with native journal-prefix handling and keep Fail2ban's 20-hour ticket interval separate from BMCyber's 20–24-hour enforcement policy.
 - Manage both owned jails in explicit service order, preserve operator jail settings through upgrade/uninstall/reinstall, and leave unrelated jails running. Add native Fail2ban configuration/counter/action tests with synthetic journal metadata and real CLI/IPC failures; document the outstanding real Caddy/MyCount/systemd acceptance before activation.
 
@@ -18,6 +19,7 @@ Refactor installation and service controls around the updated BMForge contracts 
 
 ### Changed
 
+- Refresh the eight existing BMForge skills and local manager to BMForge `0.28.0` (`69bfb762d812`). The manager can now verify pinned files without Git or network access. The new Fail2ban `0.3.1` and installation `0.2.0` specifications are guidance only. The MyCount filter still expects an application timestamp and the installer still follows `0.1.3`.
 - Move deployment and host-resource interfaces into `bmcyber/interface/`, centralize deployment/service identifiers, and share systemd controls between installation and the service CLI. Run `scripts/services` through the installed production venv and use English catalogue keys for installation and service-control CLI messages.
 - Apply installation specification `0.1.3` to the actual installer: reject editable/development requirements and damaged or globally exposed environments; verify host venv support before mutation, run deployed `pip check` and runtime imports before activation, and retain last-successful markers on failure.
 - Preflight native Fail2ban journal bindings and system-journal access with the verified host interpreter before install/upgrade changes. Uninstall requires the native client only when stopping a running Fail2ban integration; journal access is not required for removal.

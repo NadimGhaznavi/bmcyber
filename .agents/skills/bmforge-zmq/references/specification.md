@@ -1,12 +1,12 @@
 ---
-title: ZeroMQ Request/Reply Component
+title: ZeroMQ Request/Reply Technical Contract
 lang: en
 locale: en-US
 language_name: English
 component_id: "bmforge.zmq-server"
 spec_version: "0.4.0"
 spec_status: "draft"
-translation_key: bmforge-component-zmq
+translation_key: bmforge-component-zmq-contract
 ---
 
 **Component ID:** `{{ page.component_id }}` · **Specification:** `{{ page.spec_version }}` ({{ page.spec_status }})
