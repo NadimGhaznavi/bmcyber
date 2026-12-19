@@ -19,13 +19,14 @@ install the system `python3-venv` package). The installer checks host tools but
 does not install OS packages. It uses `/usr/sbin/nft` explicitly;
 `groupadd`, `systemctl`, `fail2ban-client` and `fail2ban-server` must also be available.
 
-The supported Fail2ban deployment uses the distribution's `/usr/bin/python3`
-interpreter. Install its native `python3-systemd` bindings (or distribution
-equivalent) in the host environment. BMCyber checks the server script's
-interpreter and opens the system journal with that host Python before changing
-files or stopping services. At least one readable runtime or persistent system
-journal file must exist. These bindings belong to Fail2ban, not BMCyber's venv.
-This checks journal readiness; application event matching is a separate integration.
+The `fail2ban-server` script must name `/usr/bin/python3` directly in its
+shebang. Interpreter flags such as Fedora's `-sP` are supported. Install
+`python3-systemd` or its distribution equivalent for the host interpreter.
+
+Before changing files or stopping services, BMCyber checks the interpreter
+path and opens the system journal using fixed Python arguments. At least one
+readable runtime or persistent system journal file must exist. Application
+event matching is a separate integration check.
 
 **Global PyZMQ is not required.** `requirements.txt` pins the tested PyZMQ
 version; installation and upgrade install it into

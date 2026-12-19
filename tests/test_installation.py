@@ -278,14 +278,41 @@ def test_journal_preflight_fails_before_host_or_file_changes(deployment, check, 
     assert not any(command[0] in ('systemctl', 'groupadd') for command in calls)
 
 
-def test_journal_preflight_checks_fail2ban_interpreter_and_uninstall_needs_no_journal(deployment):
+@pytest.mark.parametrize('action', ['install', 'upgrade'])
+@pytest.mark.parametrize('check', [True, False])
+def test_journal_preflight_accepts_fedora_fail2ban_flags(deployment, action, check):
     installation, host, calls = deployment
-    server = Path(host.which(DFail2ban.SERVER))
-    server.write_text('#!/opt/dev/mycount/.venv/bin/python\n')
+    if action == 'upgrade':
+        installation.apply('install')
+        calls.clear()
+    Path(host.which(DFail2ban.SERVER)).write_text('#! /usr/bin/python3 -sP\n')
+
+    installation.apply(action, check=check)
+
+    probes = [cmd for cmd in calls if 'from systemd import journal' in cmd[-1]]
+    assert len(probes) == 1
+    assert probes[0][:-1] == [DInstallation.SYSTEM_PYTHON, '-I', '-B', '-c']
+
+
+@pytest.mark.parametrize('launcher', [
+    '#!/opt/dev/mycount/.venv/bin/python -sP',
+    '#!/usr/bin/env python3',
+    '#!/usr/bin/python3-other -sP',
+    '/usr/bin/python3',
+    '#!',
+    '',
+])
+def test_journal_preflight_rejects_invalid_fail2ban_interpreters(deployment, launcher):
+    installation, host, calls = deployment
+    Path(host.which(DFail2ban.SERVER)).write_text(launcher + '\n')
     with pytest.raises(ValueError, match='Fail2ban must use the host interpreter'):
         installation.apply('install', check=True)
     assert not installation.destination.exists()
-    server.write_text('#! /usr/bin/python3\n')
+    assert not any('from systemd import journal' in cmd[-1] for cmd in calls)
+
+
+def test_uninstall_needs_no_journal(deployment):
+    installation, host, calls = deployment
     installation.apply('install')
     host.which = lambda executable: None if executable == DFail2ban.SERVER else executable
     calls.clear()

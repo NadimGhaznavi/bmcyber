@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Summary
+
+Installation and upgrades now recognize Fedora's Fail2ban launcher while
+still requiring the system Python interpreter and a readable journal.
+
+### Fixed
+
+- Check the interpreter path separately from flags such as `-sP` in the
+  `fail2ban-server` shebang. Cover install, upgrade and their `--check`
+  modes, including rejection of missing shebangs and other interpreters.
+
 ## [0.4.0] - 2026-12-19 @ 14:49
 
 ### Summary
