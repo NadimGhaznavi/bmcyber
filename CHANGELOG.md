@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-19 @ 15:35
+
 ### Summary
 
 BMCyber can now serve a floating HTTPS address with no applications configured.
