@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19 @ 14:49
+
 ### Summary
 
 Refactor installation and service controls and add two initially disabled MyCount jails that use the existing ban action and kernel expiry. Refresh the pinned BMForge skills and add guidance for managing gateway credentials and tracing requirements to tests.
