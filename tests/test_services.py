@@ -1,3 +1,4 @@
+import json
 import subprocess
 
 import pytest
@@ -6,7 +7,10 @@ from bmcyber import services
 from bmcyber.interface.Configuration import Configuration
 from bmcyber.interface.MyCountJails import MyCountJails
 from bmcyber.interface.ServiceControl import ServiceControl
+from bmcyber.constants.DBMCyber import DBMCyber
 from bmcyber.constants.DFail2ban import DFail2ban
+from bmcyber.constants.DGateway import DGateway
+from bmcyber.constants.DInstallation import DInstallation
 
 
 CHECK = ['fail2ban-client', '-t']
@@ -25,7 +29,8 @@ for jail in DFail2ban.JAILS:
     ('restart', [CHECK, *STOP_JAILS, ['systemctl', 'stop', 'bmcyber.service'],
                  ['systemctl', 'start', 'bmcyber.service'], *START_JAILS]),
 ])
-def test_cli_uses_shared_control_with_explicit_order(monkeypatch, action, expected):
+def test_cli_uses_shared_control_with_explicit_order(monkeypatch, tmp_path, action, expected):
+    monkeypatch.setattr(DBMCyber, 'BASE_DIR', str(tmp_path))
     calls = []
     def run(command, **kwargs):
         calls.append(command)
@@ -36,6 +41,33 @@ def test_cli_uses_shared_control_with_explicit_order(monkeypatch, action, expect
     monkeypatch.setattr(Configuration, 'load', lambda: calls.append('validated'))
     assert services.main([action]) == 0
     assert calls == (['validated'] if action != 'stop' else []) + expected
+
+
+def test_cli_restarts_only_complete_owned_gateway_in_order(monkeypatch, tmp_path):
+    monkeypatch.setattr(DBMCyber, 'BASE_DIR', str(tmp_path))
+    marker = tmp_path / DInstallation.SERVICE_OWNERSHIP
+    resources = [path for _, path in DInstallation.SERVICE_RESOURCES]
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(services, 'ServiceControl', lambda: ServiceControl(run=run))
+    monkeypatch.setattr(Configuration, 'load', lambda: None)
+    marker.write_text(json.dumps([*resources, DGateway.PROXY_CONFIG]))
+    assert services.main(['restart']) == 1
+    assert calls == []
+    marker.write_text(json.dumps([*resources, *DGateway.FILES]))
+    assert services.main(['restart']) == 0
+    assert calls == [
+        CHECK, ['systemctl', 'stop', 'bmcyber-keepalived.service'],
+        ['systemctl', 'stop', 'bmcyber-haproxy.service'],
+        *STOP_JAILS, ['systemctl', 'stop', 'bmcyber.service'],
+        ['systemctl', 'start', 'bmcyber.service'], *START_JAILS,
+        ['systemctl', 'start', 'bmcyber-haproxy.service'],
+        ['systemctl', 'start', 'bmcyber-keepalived.service'],
+    ]
 
 
 def test_jails_wait_for_socket_and_retry_only_ping(monkeypatch):
@@ -100,7 +132,8 @@ def test_jail_start_does_not_retry_service_or_reload_failures(failed):
     assert calls == START_JAILS[:START_JAILS.index(failed) + 1]
 
 
-def test_invalid_configuration_prevents_stopping_and_failed_stop_prevents_start(monkeypatch, capsys):
+def test_invalid_configuration_prevents_stopping_and_failed_stop_prevents_start(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(DBMCyber, 'BASE_DIR', str(tmp_path))
     calls = []
 
     def failed_command(command, **kwargs):

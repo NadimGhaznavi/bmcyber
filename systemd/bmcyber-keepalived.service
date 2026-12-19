@@ -1,0 +1,18 @@
+[Unit]
+Description=BMCyber gateway floating address
+Requires=bmcyber-haproxy.service
+After=bmcyber-haproxy.service
+
+[Service]
+Type=notify
+RuntimeDirectory=bmcyber-vrrp
+ExecStartPre=/usr/sbin/keepalived --config-test -f /etc/bmcyber/keepalived.conf
+ExecStart=/usr/sbin/keepalived --dont-fork --vrrp --use-file=/etc/bmcyber/keepalived.conf --pid=/run/bmcyber-vrrp/main.pid --vrrp_pid=/run/bmcyber-vrrp/vrrp.pid
+TimeoutStartSec=20
+TimeoutStopSec=15
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

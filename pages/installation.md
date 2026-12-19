@@ -6,8 +6,9 @@ language_name: English
 translation_key: bmcyber-installation
 ---
 
-BMCyber is a single-host root systemd service plus a local Fail2ban action
-client. Two initially disabled MyCount jails use native systemd journal
+BMCyber runs a root systemd service and a local Fail2ban action client on each
+host. The [optional gateway](#gateway) adds HTTPS and a floating service
+address. Two initially disabled MyCount jails use native systemd journal
 detection. See [MyCount integration]({{ site.baseurl }}{% link pages/mycount-integration.md %})
 for their policies and activation checks.
 
@@ -38,6 +39,95 @@ application never reads `/opt/dev`.
 Verified here: Python 3.13.5, PyZMQ 26.4.0/libzmq 4.3.5, nftables 1.1.3,
 Fail2ban 1.1.0, and Linux 6.12.111+deb13-amd64. Validate the native behavior
 on wintermute's installed versions before deployment.
+
+## Gateway
+
+**The gateway is opt-in.** With no `/etc/bmcyber/gateway-name` on a new
+or core-only installation, the existing service continues alone. After
+gateway adoption, a missing name or invalid certificate blocks an upgrade.
+The lab profile has zero application routes. It leaves Apache, Java,
+Galera's `LAB_DB` address at `192.168.0.50` and the system Keepalived
+configuration alone.
+
+| Node | Interface | Required primary IPv4 | Priority |
+| --- | --- | --- | --- |
+| Paris | enp3s0 | 192.168.0.101 | 150 |
+| Kermit | eno1 | 192.168.0.176 | 140 |
+| Islands | enp2s0 | 192.168.0.122 | 130 |
+
+### Before rollout
+
+1. Confirm the three DHCP reservations, node names and interfaces. Reserve
+   `192.168.0.10` outside the lease pool and verify it is unused. Confirm
+   VRID 87 is free on this segment. The database uses 86. Check bidirectional
+   unicast VRRP (IP protocol 112) among the three peers and support for
+   gratuitous ARP. Do not assign the VIP permanently.
+2. Provide native HAProxy with OpenSSL, transparent binding and systemd
+   support, Keepalived with VRRP and systemd support, curl, OpenSSL and
+   the unprivileged `haproxy` account and group. BMCyber supplies its own
+   units. Leave the existing database Keepalived unit running.
+3. Check TCP 9443 availability and Fedora policy. The hosts use enforcing
+   SELinux and firewalld. At baseline, 9443 was outside `http_port_t` and
+   had no explicit firewalld port opening in the default zone. Review
+   permitted bindings, configuration and key file labels, the local probe
+   and any access for the intended test client to the VIP. The installer
+   makes no SELinux, firewalld, sysctl, DNS or router changes.
+4. Choose one DNS name covered by a server certificate trusted by all
+   three hosts. Deliver the externally issued leaf, intermediates and
+   matching unencrypted private key as one root-owned PEM at
+   `/etc/bmcyber/credentials/gateway/value` (private directories 0700,
+   file 0600). Keep the issuer's private material outside the checkout.
+   Put only the DNS name on one line in `/etc/bmcyber/gateway-name`.
+   These files belong to the operator and survive uninstall. For rotation,
+   update the delivered PEM and revalidate one standby at a time.
+
+### Activation and verification
+
+On each already installed node, run `sudo scripts/upgrade.sh --check`
+before `sudo scripts/upgrade.sh`. Review all candidates before activation.
+Start with the standbys on subsequent rollouts. Preflight verifies the
+certificate chain and hostname with OpenSSL, the key and listener configuration
+with HAProxy, and the candidate VRRP configuration with Keepalived.
+Do not advance to the next host if a check fails.
+
+The service order is BMCyber, Fail2ban, `bmcyber-haproxy.service`, then
+`bmcyber-keepalived.service`. Stop withdraws the gateway VIP first and
+leaves the shared daemons running. HAProxy binds only the VIP and loopback
+on 9443. The VRRP instance checks local HTTPS every three seconds. It
+requires two successes for readiness and two failures for withdrawal.
+An eligible standby does not need the VIP. Recovery leaves an existing
+healthy owner in place.
+
+On each host, check the following after rollout and after an approved reboot.
+
+```sh
+sudo /opt/prod/bmcyber/scripts/bmcyber-client health
+sudo fail2ban-client ping
+sudo fail2ban-client status
+sudo nft -t list table inet bmcyber
+systemctl is-enabled bmcyber fail2ban bmcyber-haproxy bmcyber-keepalived
+systemctl is-active bmcyber fail2ban bmcyber-haproxy bmcyber-keepalived
+ip -brief -4 address
+name=$(cat /etc/bmcyber/gateway-name)
+curl -q --noproxy "$name" --resolve "$name:9443:127.0.0.1" -sS -o /dev/null -w '%{http_code}\n' "https://$name:9443/ready"
+```
+
+Expect local HTTP 204, a single owner of `192.168.0.10/32` and zero
+BMCyber jails enabled. From an independent trusted client substitute the
+chosen DNS name for `$name` and use `--resolve "$name:9443:192.168.0.10"`
+with the same curl command. Expect HTTP 403 for every path, including
+`/ready`. An unknown TLS name should fail the handshake. Keep router
+forwarding off. No backend is configured.
+
+For a planned failover, verify a healthy peer before withdrawing only
+the owner's BMCyber gateway unit. Check the new owner, client response
+and unchanged database VIP before returning the old node. Address movement
+does not transfer connections or bans. If more than one node owns the VIP,
+stop the affected BMCyber VRRP units, restore peer connectivity and verify
+one owner before readmitting peers. On activation failure keep the affected
+node withdrawn and restore its last working configuration and certificate
+before retrying. Deployment markers are gated on local checks. They cannot
+establish cluster-wide exclusivity.
 
 ## Install, upgrade and uninstall
 

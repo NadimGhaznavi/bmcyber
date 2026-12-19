@@ -10,6 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 from bmcyber.constants.DInstallation import DInstallation
 from bmcyber.constants.DService import DService
+from bmcyber.constants.DGateway import DGateway as G
 from bmcyber.constants.DFail2ban import DFail2ban
 from bmcyber.interface.Installation import Installation, relative_path
 from bmcyber.interface.ServiceInstallation import ServiceInstallation
@@ -59,6 +60,11 @@ def deployment(tmp_path):
             assert (venv / 'bin/python').is_file()
         elif arguments[0] == DInstallation.SYSTEM_PYTHON:
             assert arguments[1:4] == ['-I', '-B', '-c']
+        elif arguments[0] in (G.HAPROXY, G.KEEPALIVED):
+            assert arguments[1] == ('-c' if arguments[0] == G.HAPROXY else '--config-test')
+            assert Path(arguments[-1]).read_text()
+        elif arguments[0] == G.OPENSSL:
+            assert arguments[1] == 'verify'
         else:
             assert arguments[0] in ('systemctl', 'fail2ban-client', 'groupadd'), arguments
         return subprocess.CompletedProcess(arguments, 0, stdout='ok', stderr='')
@@ -84,6 +90,85 @@ def test_check_is_read_only_and_missing_dependency_precedes_changes(deployment):
         with pytest.raises(ValueError, match='fail2ban-client'):
             installation.apply('install', check=check)
         assert not installation.destination.exists()
+
+
+def gateway_inputs(root):
+    for relative, text in ((G.NAME_FILE, 'gateway.example'), (G.PEM, 'external test bundle'),
+                           ('proc/sys/kernel/hostname', 'kermit.lab.osoyalce.com')):
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        path.chmod(0o600)
+    (root / 'sys/class/net/eno1').mkdir(parents=True)
+
+
+def test_gateway_upgrades_from_core_preserving_shared_services(deployment):
+    installation, host, calls = deployment
+    installation.apply('install')
+    assert not any((host.root / f).exists() for f in G.FILES)
+    gateway_inputs(host.root)
+    shared = host.root / 'etc/keepalived/keepalived.conf'
+    shared.parent.mkdir()
+    shared.write_text('vrrp_instance LAB_DB {}')
+    calls.clear()
+    installation.apply('upgrade', check=True)
+    assert not any((host.root / f).exists() for f in G.FILES)
+    assert [cmd[0] for cmd in calls if cmd[0] in (G.OPENSSL, G.HAPROXY, G.KEEPALIVED)] == [
+        G.OPENSSL, G.HAPROXY, G.KEEPALIVED]
+    assert not any(cmd[0] == 'systemctl' for cmd in calls)
+    installation.apply('upgrade')
+    assert all((host.root / f).is_file() for f in G.FILES)
+    assert 'unicast_src_ip 192.168.0.176' in (host.root / G.VRRP_CONFIG).read_text()
+    assert 'https://gateway.example:9443/ready' in (host.root / G.FILES[2]).read_text()
+    assert calls.index(['systemctl', 'enable', '--now', G.PROXY]) < calls.index(
+        ['systemctl', 'enable', '--now', G.VRRP])
+    calls.clear()
+    installation.apply('upgrade')
+    assert calls.index(['systemctl', 'stop', G.VRRP]) < calls.index(['systemctl', 'stop', G.PROXY])
+    assert calls.index(['systemctl', 'stop', G.PROXY]) < calls.index(['systemctl', 'stop', DService.UNIT])
+    (host.root / G.NAME_FILE).unlink()
+    with pytest.raises(FileNotFoundError):
+        installation.apply('upgrade')
+    installation.apply('uninstall')
+    assert not any((host.root / f).exists() for f in G.FILES)
+    assert shared.read_text() == 'vrrp_instance LAB_DB {}'
+    assert (host.root / G.PEM).read_text() == 'external test bundle'
+    assert not any(cmd[-1] in ('keepalived.service', 'haproxy.service', 'httpd.service') for cmd in calls)
+
+
+@pytest.mark.parametrize('broken', [G.OPENSSL, G.HAPROXY, G.KEEPALIVED])
+def test_gateway_rejects_failed_candidate_before_stopping(deployment, broken):
+    installation, host, calls = deployment
+    gateway_inputs(host.root)
+    installation.apply('install')
+    previous = (host.root / G.PROXY_CONFIG).read_bytes()
+    original = host.run
+    calls.clear()
+
+    def reject(args, **kwargs):
+        if args[0] == broken:
+            raise subprocess.CalledProcessError(1, args)
+        return original(args, **kwargs)
+
+    host.run = reject
+    for check in (True, False):
+        with pytest.raises(subprocess.CalledProcessError):
+            installation.apply('upgrade', check=check)
+    assert not any(cmd[0] == 'systemctl' for cmd in calls)
+    assert (host.root / G.PROXY_CONFIG).read_bytes() == previous
+
+
+def test_gateway_rejects_exposed_keys_and_unowned_files(deployment):
+    installation, host, _ = deployment
+    gateway_inputs(host.root)
+    (host.root / G.PEM).chmod(0o644)
+    with pytest.raises(ValueError, match='private gateway'):
+        installation.apply('install')
+    (host.root / G.PEM).chmod(0o600)
+    (host.root / G.PROXY_CONFIG).write_text('unrelated')
+    with pytest.raises(ValueError, match='unowned gateway'):
+        installation.apply('install')
+    assert not installation.destination.exists()
 
 
 def test_install_reinstall_upgrade_uninstall_and_reinstall_preserve_operator_data(deployment):

@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-19 @ 15:35
+
+### Summary
+
+BMCyber can now serve a floating HTTPS address with no applications configured.
+The gateway checks local TLS readiness and denies every public request.
+
+### Added
+
+- Add an opt-in HAProxy listener on `192.168.0.10:9443` and a separate
+  Keepalived election for Paris, Kermit and Islands. Preserve Galera,
+  Apache and Java services and keep certificate delivery external.
+- Validate the certificate and both native configurations before stopping
+  services. Manage gateway units in order across installation, upgrade,
+  service control and removal. Document rollout and test handover,
+  recovery, loss of all candidates and default denial in an isolated VM.
+
+### Fixed
+
+- Request Fail2ban at boot through BMCyber's systemd unit and order the
+  local blocking service before Fail2ban. Keep both MyCount jails disabled
+  by default.
+
 ## [0.4.2] - 2026-12-19 @ 15:11
 
 ### Summary
