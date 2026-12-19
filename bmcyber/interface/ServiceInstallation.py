@@ -89,12 +89,12 @@ class ServiceInstallation:
             self.firewall.inspect()
 
     def check_journal(self):
-        # Support the distribution's host interpreter explicitly; never probe
-        # journal bindings in BMCyber's venv or guess an alternative interpreter.
         server = Path(self.which(DFail2ban.SERVER))
         with server.open() as stream:
-            interpreter = stream.readline().removeprefix('#!').strip()
-        if interpreter != DInstallation.SYSTEM_PYTHON:
+            shebang = stream.readline()
+        # Fedora adds -sP. Check only the executable and keep our probe arguments fixed.
+        command = shebang[2:].split(maxsplit=1) if shebang.startswith('#!') else []
+        if not command or command[0] != DInstallation.SYSTEM_PYTHON:
             raise ValueError(f'Fail2ban must use the host interpreter {DInstallation.SYSTEM_PYTHON}')
         self.command(DInstallation.SYSTEM_PYTHON, '-I', '-B', '-c',
                      'from systemd import journal\n'
