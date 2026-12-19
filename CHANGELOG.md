@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-19 @ 16:31
+
 ### Summary
 
 Enabling a hostname now exposes only the HTTP methods and paths the
