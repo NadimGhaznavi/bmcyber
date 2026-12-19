@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-19 @ 16:04
+
 ### Summary
 
 Operators can prepare a 0.4.3 core installation for the standard upgrade
