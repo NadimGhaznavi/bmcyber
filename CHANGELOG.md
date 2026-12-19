@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-19 @ 15:01
+
 ### Summary
 
 Installation and upgrades now recognize Fedora's Fail2ban launcher while
