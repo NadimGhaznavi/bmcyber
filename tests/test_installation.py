@@ -16,6 +16,7 @@ from bmcyber.interface import Applications, JournalPolicy
 from bmcyber.interface.Installation import Installation, relative_path
 from bmcyber.interface.ServiceInstallation import ServiceInstallation
 from maintenance import retire_mycount_043 as retirement
+from scripts import install as install_cli
 
 
 class Firewall:
@@ -593,7 +594,33 @@ def test_production_launchers_never_use_global_python():
     assert '/opt/prod/bmcyber/scripts/bmcyber-client' in action
 
 
-def test_real_venv_imports_deployed_app_without_source_checkout(tmp_path, monkeypatch):
+@pytest.mark.parametrize('timed_out', [False, True])
+def test_cli_shows_both_diagnostic_streams_only_for_failed_check(deployment, monkeypatch, capsys, timed_out):
+    installation, _, _ = deployment
+    normal_run = installation.run
+
+    def fail_check(command, **kwargs):
+        if command[1:4] == ['-m', 'pip', 'check']:
+            assert kwargs['capture_output'] and kwargs['check']
+            if timed_out:
+                raise subprocess.TimeoutExpired(command, 30, output=b'partial result\n', stderr=b'check stalled\n')
+            raise subprocess.CalledProcessError(1, command, output='dependency conflict\n', stderr='check failed\n')
+        return normal_run(command, **kwargs)
+
+    installation.run = fail_check
+    monkeypatch.setattr(install_cli, 'Installation', lambda _: installation)
+    monkeypatch.setattr(install_cli.os, 'geteuid', lambda: 0)
+    with pytest.raises(SystemExit) as failure:
+        install_cli.main(['install'])
+    assert failure.value.code == 1
+    out, err = capsys.readouterr()
+    assert out == ''
+    assert 'pip' in err and 'check' in err
+    assert err.endswith('partial result\ncheck stalled\n' if timed_out else 'dependency conflict\ncheck failed\n')
+    assert not (installation.destination / DInstallation.VERSION_MARKER).exists()
+
+
+def test_real_venv_imports_deployed_app_without_source_checkout(tmp_path, monkeypatch, capfd):
     """Use an offline dummy pyzmq wheel to test installation mechanics, not ZeroMQ."""
     checkout = tmp_path / 'source'
     checkout.mkdir()
@@ -633,11 +660,16 @@ def test_real_venv_imports_deployed_app_without_source_checkout(tmp_path, monkey
     if prerequisites.returncode:
         pytest.skip(f'Python venv unavailable: {prerequisites.stderr}')
     installation.apply('install', check=True)
-    installation.apply('install')
-    assert activations == ['start']
-    wheel('26.4.1')
-    (checkout / DInstallation.REQUIREMENTS_FILE).write_text('pyzmq==26.4.1\n')
-    installation.apply('upgrade')
+    with monkeypatch.context() as cli:
+        cli.setattr(install_cli, 'Installation', lambda _: installation)
+        cli.setattr(install_cli.os, 'geteuid', lambda: 0)
+        for action in ('install', 'upgrade'):
+            if action == 'upgrade':
+                wheel('26.4.1')
+                (checkout / DInstallation.REQUIREMENTS_FILE).write_text('pyzmq==26.4.1\n')
+            assert install_cli.main([action]) == 0
+            expected = f"{action}: BMCyber {installation.metadata['VERSION']} deployed to {destination}.\n"
+            assert capfd.readouterr() == (expected, '')
     python = destination / '.venv/bin/python'
     installed_version = subprocess.run([str(python), '-B', '-c', 'import zmq; print(zmq.__version__)'],
                                        cwd=destination, check=True, text=True, capture_output=True)

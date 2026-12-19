@@ -150,12 +150,12 @@ class Installation:
                 key, separator, value = line.partition('=')
                 if separator and key.strip() == 'include-system-site-packages' and value.strip().lower() != 'false':
                     raise ValueError('Production virtual environment must not use global site-packages')
-            self.run([str(python), '-I', '-B', '-c',
-                      'import sys; from pathlib import Path; '
-                      'assert sys.prefix != sys.base_prefix and Path(sys.prefix).resolve() == Path(sys.argv[1]).resolve(), '
-                      '"Production interpreter must belong to the owned venv"', str(venv)],
-                     check=True, cwd=self.destination, env=self.python_environment(),
-                     timeout=DInstallation.COMMAND_TIMEOUT)
+            self._run_python([
+                str(python), '-I', '-B', '-c',
+                'import sys; from pathlib import Path; '
+                'assert sys.prefix != sys.base_prefix and Path(sys.prefix).resolve() == Path(sys.argv[1]).resolve(), '
+                '"Production interpreter must belong to the owned venv"', str(venv),
+            ], cwd=self.destination)
         if action == InstallationAction.UNINSTALL:
             return
         requirements = self.checkout / DInstallation.REQUIREMENTS_FILE
@@ -172,9 +172,7 @@ class Installation:
             raise ValueError('SYSTEM_PYTHON must be a host interpreter outside development and deployed environments')
         if shutil.which(DInstallation.SYSTEM_PYTHON) is None:
             raise ValueError(f'Missing host Python interpreter: {DInstallation.SYSTEM_PYTHON}')
-        self.run([DInstallation.SYSTEM_PYTHON, '-I', '-B', '-c', 'import venv, ensurepip'],
-                 check=True, env=self.python_environment(), capture_output=True,
-                 text=True, timeout=DInstallation.COMMAND_TIMEOUT)
+        self._run_python([DInstallation.SYSTEM_PYTHON, '-I', '-B', '-c', 'import venv, ensurepip'])
 
     def python_environment(self) -> dict[str, str]:
         environment = os.environ.copy()
@@ -186,31 +184,31 @@ class Installation:
         environment['PYTHONNOUSERSITE'] = '1'
         return environment
 
+    def _run_python(self, command, *, cwd=None, timeout=DInstallation.COMMAND_TIMEOUT) -> None:
+        # Keep both streams on the exception so the CLI can report a failed check.
+        self.run(command, check=True, cwd=cwd, env=self.python_environment(), timeout=timeout,
+                 capture_output=True, text=True, errors='replace')
+
     def prepare_python(self) -> None:
         venv = self.destination / DInstallation.VENV_DIR
-        python = venv / 'bin/python'
-        environment = self.python_environment()
+        python = str(venv / 'bin/python')
         if not venv.exists():
-            self.run([DInstallation.SYSTEM_PYTHON, '-m', 'venv', str(venv)],
-                     check=True, env=environment, timeout=DInstallation.VENV_TIMEOUT)
-        self.run([str(python), '-m', 'pip', InstallationAction.INSTALL, '--upgrade',
-                  '-r', str(self.destination / DInstallation.REQUIREMENTS_FILE)],
-                 check=True, cwd=self.destination, env=environment, timeout=DInstallation.PIP_TIMEOUT)
-        self.run([str(python), '-m', 'pip', 'check'], check=True, cwd=self.destination,
-                 env=environment, timeout=DInstallation.COMMAND_TIMEOUT)
-        self.run([str(python), '-B', '-c',
-                  'from importlib import import_module; from sys import argv; '
-                  '[import_module(name) for name in argv[1:]]', *DInstallation.RUNTIME_IMPORTS],
-                 check=True, cwd=self.destination, env=environment, timeout=DInstallation.COMMAND_TIMEOUT)
+            self._run_python([DInstallation.SYSTEM_PYTHON, '-m', 'venv', str(venv)],
+                             timeout=DInstallation.VENV_TIMEOUT)
+        self._run_python([python, '-m', 'pip', InstallationAction.INSTALL, '--upgrade',
+                          '-r', str(self.destination / DInstallation.REQUIREMENTS_FILE)],
+                         cwd=self.destination, timeout=DInstallation.PIP_TIMEOUT)
+        self._run_python([python, '-m', 'pip', 'check'], cwd=self.destination)
+        self._run_python([python, '-B', '-c',
+                          'from importlib import import_module; from sys import argv; '
+                          '[import_module(name) for name in argv[1:]]', *DInstallation.RUNTIME_IMPORTS],
+                         cwd=self.destination)
 
     def verify_python(self) -> None:
         python = str(self.destination / DInstallation.VENV_DIR / 'bin/python')
-        environment = self.python_environment()
-        self.run([python, '-B', '-m', 'bmcyber', '--check-config',
-                        '--config', str(self.destination / DBMCyber.CONFIG_FILE)],
-                       check=True, cwd=self.destination, env=environment, timeout=DInstallation.COMMAND_TIMEOUT)
-        self.run([python, '-B', '-m', 'bmcyber.client', '--help'],
-                       check=True, cwd=self.destination, env=environment, timeout=DInstallation.COMMAND_TIMEOUT)
+        self._run_python([python, '-B', '-m', 'bmcyber', '--check-config',
+                          '--config', str(self.destination / DBMCyber.CONFIG_FILE)], cwd=self.destination)
+        self._run_python([python, '-B', '-m', 'bmcyber.client', '--help'], cwd=self.destination)
 
     def atomic_write(self, path: Path, content: bytes, mode: int = 0o644) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
