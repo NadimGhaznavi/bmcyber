@@ -19,6 +19,7 @@ def main(argv=None):
     language = localizer.select(explicit=args.locale)
     control = ServiceControl()
     try:
+        control.load_installed_units()
         if args.action in (ServiceAction.START, ServiceAction.RESTART):
             Configuration.load()
             control.jails.check()

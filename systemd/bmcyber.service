@@ -1,6 +1,8 @@
 [Unit]
 Description=BMCyber local timed IP blocking
 After=network.target nftables.service
+Wants=fail2ban.service
+Before=fail2ban.service
 
 [Service]
 Type=exec
