@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-19 @ 16:04
+
+### Summary
+
+Operators can prepare a 0.4.3 core installation for the standard upgrade
+without uninstalling BMCyber or clearing active firewall bans.
+
+### Added
+
+- Add a checkout-only MyCount cleanup command with explicit preview and
+  apply modes. Verify ownership and the remaining Fail2ban configuration,
+  delete only the obsolete jail and filter without backup, then update the
+  service inventory. Document and test interrupted cleanup and upgrade.
+
 ## [0.4.5] - 2026-12-19 @ 15:55
 
 ### Summary

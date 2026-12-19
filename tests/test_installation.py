@@ -15,6 +15,7 @@ from bmcyber.constants.DFail2ban import DFail2ban
 from bmcyber.interface import Applications, JournalPolicy
 from bmcyber.interface.Installation import Installation, relative_path
 from bmcyber.interface.ServiceInstallation import ServiceInstallation
+from maintenance import retire_mycount_043 as retirement
 
 
 class Firewall:
@@ -748,3 +749,153 @@ def test_unmanaged_registration_fails_preflight_and_survives_removal(deployment)
     assert not any(cmd[0] == 'systemctl' for cmd in calls)
     installation.apply('uninstall')
     assert unexpected.read_text() == '{}'
+
+
+@pytest.fixture
+def islands(deployment):
+    installation, host, calls = deployment
+    base = installation.destination
+    base.mkdir()
+    resources = [
+        'etc/systemd/system/bmcyber.service',
+        'etc/fail2ban/action.d/bmcyber.conf',
+        'etc/fail2ban/filter.d/bmcyber-mycount.conf',
+        'etc/fail2ban/jail.d/bmcyber-mycount.local',
+    ]
+    payload = [installation.version_file]
+    for relative in resources:
+        target = host.root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('installed ' + relative)
+        payload.append(relative.removeprefix('etc/').replace('systemd/system/', 'systemd/'))
+    for name in payload:
+        path = base / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('original')
+    (base / DInstallation.MANIFEST).write_text(json.dumps({
+        'project': 'BMCyber', 'files': payload, 'venv_owned': True}))
+    (base / DInstallation.VERSION_MARKER).write_text('0.4.3\n')
+    (base / DInstallation.SERVICE_OWNERSHIP).write_text(json.dumps(resources, indent=2) + '\n')
+    (host.root / 'etc/fail2ban/jail.d/other.local').write_text('[other]\nenabled = false\n')
+    return installation, host, calls
+
+
+def test_islands_cleanup_then_normal_upgrade(islands, tmp_path):
+    installation, host, calls = islands
+    base = installation.destination
+    version = base / DInstallation.VERSION_MARKER
+    marker = base / DInstallation.SERVICE_OWNERSHIP
+    original = json.loads(marker.read_text())
+
+    def snapshot():
+        return {path: path.read_bytes() for path in tmp_path.rglob('*') if path.is_file()}
+
+    before = snapshot()
+    with pytest.raises(ValueError, match='ownership record'):
+        installation.apply('upgrade', check=True)
+    calls.clear()
+    preview = retirement.cleanup(installation)
+    assert all(name in preview for name in original[2:])
+    assert not any('stop' in call for call in calls)
+    assert snapshot() == before
+    retirement.cleanup(installation, apply=True)
+    assert [cmd for cmd in calls if 'stop' in cmd] == [
+        ['fail2ban-client', 'stop', 'bmcyber-mycount-flood'],
+        ['fail2ban-client', 'stop', 'bmcyber-mycount-malformed'],
+    ]
+    assert all(cmd[0] == 'fail2ban-client' or cmd[:2] == ['systemctl', 'is-active'] for cmd in calls)
+    assert not any('reload' in cmd for cmd in calls)
+    assert host.owned() == original[:2]
+    assert version.read_text() == '0.4.3\n'
+    after = snapshot()
+    assert before.keys() - after.keys() == {host.root / path for path in original[2:]}
+    assert not after.keys() - before.keys()
+    assert [path for path in after if before[path] != after[path]] == [marker]
+    calls.clear()
+    retirement.cleanup(installation, apply=True)
+    assert not calls and snapshot() == after
+    installation.apply('upgrade', check=True)
+    assert snapshot() == after
+    installation.apply('upgrade')
+    assert version.read_text().strip() == installation.metadata['VERSION']
+    assert (host.root / 'etc/fail2ban/jail.d/bmcyber-mycount-flood.conf').is_file()
+    assert not any((host.root / name).exists() for name in original[2:])
+    assert not (base / 'maintenance').exists()
+
+
+@pytest.mark.parametrize('damage', ['version', 'manifest', 'duplicate', 'gateway', 'extra',
+                                    'missing-entry', 'symlink', 'directory', 'foreign'])
+def test_cleanup_refuses_unexpected_ownership_before_stopping(islands, damage):
+    installation, host, calls = islands
+    base = installation.destination
+    marker = base / DInstallation.SERVICE_OWNERSHIP
+    names = json.loads(marker.read_text())
+    jail = host.root / names[-1]
+    if damage == 'version':
+        (base / DInstallation.VERSION_MARKER).write_text('0.4.5\n')
+    elif damage == 'manifest':
+        manifest = base / DInstallation.MANIFEST
+        data = json.loads(manifest.read_text())
+        data['files'].pop()
+        manifest.write_text(json.dumps(data))
+    elif damage == 'symlink':
+        jail.unlink()
+        jail.symlink_to(host.root / names[0])
+    elif damage == 'directory':
+        jail.unlink()
+        jail.mkdir()
+    else:
+        layouts = {'duplicate': names + names[:1], 'gateway': names + list(G.FILES),
+                   'extra': names + ['etc/unknown'], 'missing-entry': names[:-1], 'foreign': names[:2]}
+        marker.write_text(json.dumps(layouts[damage]))
+    before = marker.read_bytes()
+    for apply in (False, True):
+        with pytest.raises(ValueError):
+            retirement.cleanup(installation, apply=apply)
+    assert not calls
+    assert marker.read_bytes() == before and jail.exists()
+
+
+@pytest.mark.parametrize('failure', ['-t', 'ping', 'stop'])
+def test_cleanup_failure_leaves_files_owned(islands, failure):
+    installation, host, calls = islands
+    previous = host.run
+    marker = installation.destination / DInstallation.SERVICE_OWNERSHIP
+    before = marker.read_bytes()
+
+    def broken(cmd, **options):
+        if failure in cmd:
+            raise subprocess.CalledProcessError(1, cmd)
+        return previous(cmd, **options)
+
+    host.run = host.control.jails.run = broken
+    with pytest.raises(subprocess.CalledProcessError):
+        retirement.cleanup(installation, apply=True)
+    assert marker.read_bytes() == before
+    assert all((host.root / path).exists() for path in json.loads(before))
+
+
+def test_cleanup_resumes_after_interrupted_marker_write(islands, monkeypatch):
+    installation, host, calls = islands
+    marker = installation.destination / DInstallation.SERVICE_OWNERSHIP
+    before = marker.read_bytes()
+
+    def interrupted(*args):
+        raise OSError('interrupted')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(host, 'atomic_write', interrupted)
+        with pytest.raises(OSError, match='interrupted'):
+            retirement.cleanup(installation, apply=True)
+    assert marker.read_bytes() == before
+    assert not any((host.root / path).exists() for path in json.loads(before)[2:])
+    retirement.cleanup(installation, apply=True)
+    assert host.owned() == json.loads(before)[:2]
+
+
+def test_cleanup_cli_requires_explicit_mode_and_root_for_apply(monkeypatch):
+    monkeypatch.setattr(retirement.os, 'geteuid', lambda: 1000)
+    for options in ([], ['--check', '--apply'], ['--app'], ['--apply']):
+        with pytest.raises(SystemExit) as error:
+            retirement.main(options)
+        assert error.value.code == 2
