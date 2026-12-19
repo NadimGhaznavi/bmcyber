@@ -3,12 +3,19 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
+class Endpoint:
+    method: str
+    path: str
+
+
+@dataclass(frozen=True)
 class Route:
     application: str
     hostname: str
     backends: tuple[str, ...]
     health_check: str
     client_ip_header: str
+    endpoints: tuple[Endpoint, ...] = ()
 
 
 @dataclass(frozen=True)

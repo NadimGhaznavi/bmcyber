@@ -7,7 +7,7 @@ BMFORGE_COMPONENT = {"id": "bmforge.haproxy", "spec_version": "0.1.0"}
 def readiness(name):
     # curl uses the host trust store and the deployment hostname, even on a standby.
     return (f'{G.CURL} -q --noproxy {name} --silent --show-error --fail --max-time 1 '
-            f'--resolve {name}:{G.PORT}:127.0.0.1 https://{name}:{G.PORT}/ready')
+            f'--resolve {name}:{G.PORT}:127.0.0.1 https://{name}:{G.PORT}{G.READY_PATH}')
 
 
 def configuration(name, pem, routes=()):
@@ -31,15 +31,15 @@ frontend gateway
     acl local_socket dst 127.0.0.1
     acl expected_sni ssl_fc_sni -i {name}
     acl expected_host hdr(host) -i {name}:{G.PORT}
-    http-request return status 204 if local_client local_socket expected_sni expected_host METH_GET {{ path /ready }}
+    http-request return status 204 if local_client local_socket expected_sni expected_host METH_GET {{ path {G.READY_PATH} }}
 """
     if not routes:
         return frontend + '    http-request deny deny_status 403\n'
 
     # Keep the probe private even when an application uses the gateway DNS name.
-    frontend += """    http-request deny deny_status 403 if local_socket
-    http-request deny deny_status 403 if { path /ready }
-    http-request deny deny_status 403 unless { hdr_cnt(host) eq 1 }
+    frontend += f"""    http-request deny deny_status 403 if local_socket
+    http-request deny deny_status 403 if {{ path {G.READY_PATH} }}
+    http-request deny deny_status 403 unless {{ hdr_cnt(host) eq 1 }}
     http-request del-header Forwarded
     http-request del-header X-Forwarded-For
     http-request del-header X-Real-IP
@@ -50,8 +50,11 @@ frontend gateway
         hostname = route.hostname
         frontend += f"""    acl sni_{app} ssl_fc_sni -i {hostname}
     acl host_{app} hdr(host) -i {hostname} {hostname}:{G.PORT}
-    http-request set-var(txn.route) str({app}) if sni_{app} host_{app}
 """
+        # Assign a backend only for an explicit pair. Query arguments stay with the application.
+        for endpoint in route.endpoints:
+            frontend += (f'    http-request set-var(txn.route) str({app}) if sni_{app} host_{app} '
+                         f'{{ method {endpoint.method} }} {{ path {endpoint.path} }}\n')
         switches.append(f'    use_backend app_{app} if {{ var(txn.route) -m str {app} }}')
         servers = '\n'.join(f'    server node{index} {endpoint} check'
                             for index, endpoint in enumerate(route.backends, 1))

@@ -15,6 +15,10 @@ control rollout, certificates, exemptions and jail activation.
 
 ## Version 1
 
+**Before upgrading**, add `load_balancing.endpoints` to every enabled
+registration that should serve public traffic. Older registrations still
+validate, but a missing or empty list now denies every public request.
+
 For example, an application team could supply `applications/orders.json`.
 The example addresses and thresholds are for testing only.
 
@@ -27,6 +31,10 @@ The example addresses and thresholds are for testing only.
     "hostname": "orders.example",
     "backends": ["192.0.2.10:8080", "192.0.2.11:8080"],
     "health_check": "/health",
+    "endpoints": [
+      {"method": "GET", "path": "/orders"},
+      {"method": "POST", "path": "/orders"}
+    ],
     "client_ip_header": "X-Client-IP"
   },
   "protection": {
@@ -41,7 +49,8 @@ The example addresses and thresholds are for testing only.
 ```
 
 Include either service section or both. Omit any unused section.
-All fields shown are required within their section except `client_ip_header`.
+All fields shown are required within their section except `client_ip_header`
+and `endpoints`.
 Use JSON booleans and integer version 1. Unknown fields, repeated keys,
 duplicate hostnames, duplicate jail names and repeated unit/event pairs
 fail validation. Application and rule names start with a lowercase letter,
@@ -60,9 +69,12 @@ namespace for these registrations. Keep credentials out of the files.
   accepts only the gateway probe. Public `/ready` is reserved and denied.
 - `backends` is a nonempty list of distinct HTTP destinations. Use a DNS
   name, IPv4 address or bracketed IPv6 address followed by a colon and a
-  port from 1 to 65535. Every enabled route exposes the backend's entire
-  HTTP surface except the reserved path. Review destinations and keep
-  private administration interfaces separate.
+  port from 1 to 65535. Restrict direct access to these destinations so
+  clients must go through the gateway.
+- `endpoints` lists the public method and path pairs for this hostname.
+  HAProxy returns 403 for unlisted pairs before forwarding to any server.
+  The example allows `GET /orders?status=open` and `POST /orders`.
+  It denies `HEAD /orders`, `GET /orders/` and `GET /orders/123`.
 - `health_check` is an absolute path using letters, digits, slashes, dots,
   hyphens and underscores. Implement GET with a 2xx response when ready.
   HAProxy distributes traffic round-robin among healthy servers. Gateway
@@ -73,6 +85,23 @@ namespace for these registrations. Keep credentials out of the files.
   Accept the chosen header only from a trusted immediate proxy. Restrict
   direct backend access and test spoofed headers through the real proxy.
   This contract assumes clients connect directly to HAProxy.
+
+### Public endpoints
+
+Each entry has exactly two fields. Use an uppercase `method` from `GET`,
+`HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` or `OPTIONS`. Declare each method
+separately, including any browser preflight the application supports.
+
+Use a case-sensitive `path` beginning with `/`. Only ASCII letters, digits,
+slashes, dots, underscores and hyphens are allowed. A trailing slash matters.
+Wildcards, encoded characters, repeated slashes, standalone `.` or `..`
+segments, query strings and fragments are invalid in a declaration. Duplicate
+pairs, `/ready` and the application's `health_check` path fail validation,
+even for disabled registrations.
+
+The gateway matches the path before the query string. The application still
+validates query parameters, credentials, permissions, CORS and request bodies.
+The endpoint list does not set request rates or body size limits.
 
 ## Journal protection
 

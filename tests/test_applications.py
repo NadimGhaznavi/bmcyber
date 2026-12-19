@@ -20,12 +20,25 @@ def test_documented_example_and_source_registrations_are_valid(tmp_path):
     assert [rule.jail for rule in apps.rules] == ['bmcyber-orders-bad', 'bmcyber-orders-auth']
 
 
+def test_mycount_public_operations_are_explicit_and_disabled(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    data = json.loads((root / 'applications/mycount.json').read_text())
+    assert data['load_balancing']['enabled'] is False
+    data['load_balancing']['enabled'] = True
+    write(tmp_path, data, 'mycount')
+    route, = Applications.load(tmp_path).routes
+    assert {(item.method, item.path) for item in route.endpoints} == {
+        ('POST', '/count'), ('OPTIONS', '/count'), ('GET', '/get_count'),
+    }
+
+
 def declaration():
     return {
         'version': 1, 'application': 'orders',
         'load_balancing': {
             'enabled': True, 'hostname': 'Orders.Example',
             'backends': ['worker1:8080', '[2001:db8::2]:8080'], 'health_check': '/status',
+            'endpoints': [{'method': 'GET', 'path': '/orders'}, {'method': 'POST', 'path': '/items'}],
         },
         'protection': {
             'verified': False, 'journal_unit': 'orders-api.service',
@@ -60,7 +73,10 @@ def test_independent_capabilities(tmp_path, omit):
         assert 'http-request deny deny_status 403 if { path /ready }' in proxy
         assert 'ssl_fc_sni -i orders.example' in proxy
         assert 'hdr(host) -i orders.example orders.example:9443' in proxy
-        assert 'if sni_orders host_orders' in proxy
+        assert [line.strip() for line in proxy.splitlines() if 'set-var(txn.route)' in line] == [
+            'http-request set-var(txn.route) str(orders) if sni_orders host_orders { method GET } { path /orders }',
+            'http-request set-var(txn.route) str(orders) if sni_orders host_orders { method POST } { path /items }',
+        ]
         assert 'http-request set-header X-Client-IP %[src]' in proxy
         assert 'http-check send meth GET uri /status' in proxy
         assert 'balance roundrobin' in proxy
@@ -78,6 +94,40 @@ def test_independent_capabilities(tmp_path, omit):
                 assert b'^%(__prefix_line)sSECURITY event=' in value
             else:
                 assert b'enabled = false' in value
+
+
+@pytest.mark.parametrize('omitted', [True, False])
+def test_no_public_endpoints_keeps_checks_and_denies_requests(tmp_path, omitted):
+    data = declaration()
+    if omitted:
+        del data['load_balancing']['endpoints']
+    else:
+        data['load_balancing']['endpoints'] = []
+    write(tmp_path, data)
+    apps = Applications.load(tmp_path)
+    assert apps.routes[0].endpoints == ()
+    proxy = HAProxy.configuration('gateway.example', 'test.pem', apps.routes)
+    assert 'set-var(txn.route)' not in proxy
+    assert 'http-request deny deny_status 403 unless { var(txn.route) -m found }' in proxy
+    assert 'http-check send meth GET uri /status' in proxy
+
+
+@pytest.mark.parametrize('items', [
+    None, {}, 'GET /orders', [None], [{}], [{'path': '/orders'}], [{'method': 'GET'}],
+    [{'method': 'GET', 'path': '/orders', 'extra': True}],
+    [{'method': 'GET', 'path': '/orders'}] * 2,
+    *[[{'method': value, 'path': '/orders'}] for value in
+      (None, [], 'get', 'GET POST', 'GET\n', 'CONNECT', 'TRACE', '*')],
+    *[[{'method': 'GET', 'path': value}] for value in
+      (False, '', 'orders', '/status', '/ready', '/orders*', '/orders?x', '/x#y',
+       '/a//b', '/./b', '/a/..', '/%2F', '/a b', '/a\nbackend other')],
+])
+def test_invalid_endpoints_rejected_even_when_disabled(tmp_path, items):
+    data = declaration()
+    data['load_balancing'].update(enabled=False, endpoints=items)
+    write(tmp_path, data)
+    with pytest.raises(ValueError, match='orders.json'):
+        Applications.load(tmp_path)
 
 
 @pytest.mark.parametrize('field,value', [

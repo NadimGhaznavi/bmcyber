@@ -21,6 +21,17 @@ Confirm the actual deployed endpoints and certificate coverage before
 enabling the route. Registration leaves Caddy, DNS, router settings, CORS
 and existing traffic unchanged. It does not publish the report server.
 
+If enabled, the gateway forwards only these requests to the collector.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/count` | Submit a visit |
+| OPTIONS | `/count` | Check browser CORS permissions |
+| GET | `/get_count` | Read a counter with the `site` query parameter |
+
+The gateway denies public `GET /health` and `GET /count`. HAProxy continues
+to check `/health` directly on the backend.
+
 For a future cutover, test real requests through the gateway, including
 forged headers, allowed and rejected origins, OPTIONS, counter reads,
 healthy and unavailable collectors. Verify the observed numeric address

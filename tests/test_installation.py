@@ -716,6 +716,7 @@ def test_second_application_install_upgrade_remove_without_source_changes(deploy
     data = {
         'version': 1, 'application': 'shop',
         'load_balancing': {'enabled': True, 'hostname': 'shop.example',
+                           'endpoints': [{'method': 'GET', 'path': '/catalog'}],
                            'backends': ['192.0.2.1:8000', '192.0.2.2:8000'], 'health_check': '/ok'},
         'protection': {'verified': False, 'journal_unit': 'shop.service',
                        'rules': [{'name': 'abuse', 'event': 'abuse', 'find_time': 120, 'max_retry': 1}]},
@@ -741,11 +742,23 @@ def test_second_application_install_upgrade_remove_without_source_changes(deploy
     assert 'findtime = 120' in jail.read_text()
     assert 'event=abuse' in journal_filter.read_text()
     assert 'backend app_shop' in (host.root / G.PROXY_CONFIG).read_text()
+    assert '{ method GET } { path /catalog }' in (host.root / G.PROXY_CONFIG).read_text()
     assert 'count.osoyalce.com' not in (host.root / G.PROXY_CONFIG).read_text()
     assert any(cmd[0] == G.OPENSSL and 'shop.example' in cmd for cmd in calls)
     assert [DFail2ban.CLIENT, 'reload', '--if-exists', name] in calls
     assert [DFail2ban.CLIENT, 'stop', name] not in calls
     assert Applications.load(installation.destination) == Applications.load(checkout)
+    data['load_balancing']['endpoints'][0]['path'] = '/ok'
+    declaration.write_text(json.dumps(data))
+    calls.clear()
+    with pytest.raises(ValueError, match='reserved'):
+        installation.apply('upgrade')
+    assert not any(cmd[0] == 'systemctl' for cmd in calls)
+    assert '{ method GET } { path /catalog }' in (host.root / G.PROXY_CONFIG).read_text()
+    data['load_balancing']['endpoints'] = []
+    declaration.write_text(json.dumps(data))
+    installation.apply('upgrade')
+    assert 'set-var(txn.route)' not in (host.root / G.PROXY_CONFIG).read_text()
     data['protection']['rules'][0]['max_retry'] = 0
     declaration.write_text(json.dumps(data))
     calls.clear()
