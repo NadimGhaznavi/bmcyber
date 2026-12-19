@@ -95,3 +95,43 @@ the extracted package root or `/` on a Debian host with the package.
 Live gateway rollout, real application traffic and journal acceptance are
 outstanding. The current MyCount development checkout removed its events.
 No live MyCount detection is claimed.
+
+## One-time 0.4.3 core cleanup
+
+The owner approved removing the two obsolete MyCount files on the exact
+core layout reported by Islands, without keeping a backup. The
+[checkout-only command](../../maintenance/retire_mycount_043.py) is an
+explicit step before the normal update. The [operator guide](../../pages/installation.md#core-cleanup)
+covers preview, permanent deletion and retry. The [site configuration](../../_config.yml)
+excludes the maintenance directory. Its [message keys](../../bmcyber/constants/DText.py)
+use the [English catalogue](../../bmcyber/locales/en.json).
+
+```mermaid
+sequenceDiagram
+    actor Operator
+    participant Cleanup
+    participant Files
+    participant Fail2ban
+    Operator->>Cleanup: Preview or apply
+    Cleanup->>Files: Verify version, ownership and paths
+    Cleanup->>Fail2ban: Validate remaining configuration in isolation
+    alt Check only or validation failure
+        Cleanup-->>Operator: Report without changing installed state
+    else Apply
+        Cleanup->>Fail2ban: Stop only the two named jails if running
+        Cleanup->>Files: Delete combined jail and filter
+        Cleanup->>Files: Atomically record remaining unit and action
+        Cleanup-->>Operator: Ready for ordinary upgrade preflight
+    end
+```
+
+The cleanup leaves the installed package manifest and deployment version
+unchanged. The normal upgrade replaces the old payload. The command
+rejects other versions, gateway resources and unexpected paths. Missing
+retirement targets with the original record allow retry after interruption.
+A completed cleanup can be repeated while still on 0.4.3.
+
+The [installation tests](../../tests/test_installation.py) exercise the
+Islands record, refusal cases, failures, retry and the subsequent upgrade.
+A separate disposable check used the tagged 0.4.3 payload with Fail2ban
+1.1.0 native parsing and simulated service control. Live hosts were untouched.

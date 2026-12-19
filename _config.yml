@@ -43,6 +43,7 @@ exclude:
   - README.md
   - LICENSE
   - scripts
+  - maintenance
   - tests
   - templates
   - components

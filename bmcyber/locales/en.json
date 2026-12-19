@@ -10,5 +10,14 @@
   "cli.install.checked": "{action}: checks passed for {destination}; no files changed.",
   "cli.install.complete": "{action}: BMCyber {version} deployed to {destination}.",
   "cli.install.removed": "Removed managed BMCyber files from {destination}; configuration and user data are retained.",
-  "cli.services.description": "Start, stop or restart the BMCyber service."
+  "cli.services.description": "Start, stop or restart the BMCyber service.",
+  "cli.retire.description": "Remove the two obsolete MyCount files from a BMCyber 0.4.3 core installation.",
+  "cli.retire.apply": "Stop only the two MyCount jails, delete their old files without backup and update service ownership.",
+  "cli.retire.root": "Run --apply as root.",
+  "cli.retire.installation": "Expected an installed BMCyber 0.4.3 core with both MyCount files in its installation manifest.",
+  "cli.retire.ownership": "Unexpected or changed service ownership. Inspect .service-resources.json before proceeding.",
+  "cli.retire.resource": "Missing, unsafe or unowned service resource {path}.",
+  "cli.retire.done": "MyCount cleanup already complete. Run ./scripts/upgrade.sh --check.",
+  "cli.retire.checked": "Checks passed. Applying stops only the two MyCount jails and removes these files and their ownership entries without backup.\n{paths}",
+  "cli.retire.complete": "MyCount cleanup complete. BMCyber remains at 0.4.3. Run ./scripts/upgrade.sh --check."
 }

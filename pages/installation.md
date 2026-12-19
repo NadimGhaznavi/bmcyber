@@ -133,8 +133,8 @@ establish cluster-wide exclusivity.
 ## Install, upgrade and uninstall
 
 Review the [application contract]({{ site.baseurl }}{% link pages/applications.md %}#validate-apply-and-remove)
-first. Older installations with the combined MyCount jail file require
-separate retirement before adopting this layout.
+first. For a 0.4.3 core installation with the combined MyCount jail file,
+follow the [one-time cleanup](#core-cleanup) before upgrading.
 
 These commands are for operators. Development and tests leave the host
 installation unchanged.
@@ -193,6 +193,43 @@ Uninstall needs the native client when Fail2ban is running, but does not require
 journal bindings or a working BMCyber venv.
 An ownership manifest accounts for retained files and permits repeat uninstall
 or reinstall. The last-successful version marker is removed on uninstall.
+
+## One-time cleanup for 0.4.3 core installations
+{: #core-cleanup}
+
+Use the new checkout on the target host. This procedure applies only to
+0.4.3 with the BMCyber unit, shared action and two obsolete MyCount files
+in the service inventory. It refuses gateway installations and unexpected
+ownership. Avoid concurrent service or deployment changes.
+
+Preview the operation first.
+
+```sh
+sudo ./maintenance/retire_mycount_043.py --check
+```
+
+Review the paths. **Applying permanently deletes both files, including
+any custom settings in the combined jail file. No backup is made.**
+
+- `/etc/fail2ban/jail.d/bmcyber-mycount.local`
+- `/etc/fail2ban/filter.d/bmcyber-mycount.conf`
+
+The command checks the remaining native configuration in a temporary
+directory, stops only the two named MyCount jails if running, removes the
+files and updates `.service-resources.json`. BMCyber and the shared Fail2ban
+daemon stay up. Existing kernel bans continue to expire normally. The
+deployment version stays at 0.4.3 until the normal upgrade succeeds.
+
+```sh
+sudo ./maintenance/retire_mycount_043.py --apply &&
+sudo ./scripts/upgrade.sh --check &&
+sudo ./scripts/upgrade.sh
+```
+
+If cleanup is interrupted, resolve the reported failure and repeat the
+preview and apply steps. A completed cleanup at 0.4.3 is a no-op. If the
+upgrade fails after cleanup, diagnose the upgrade and retry it from this
+checkout. Do not edit the ownership record or restart using the old checkout.
 
 ## Configure and operate
 
