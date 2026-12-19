@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "application": "mycount",
+  "load_balancing": {
+    "enabled": false,
+    "hostname": "count.osoyalce.com",
+    "backends": ["127.0.0.1:36666"],
+    "health_check": "/health",
+    "client_ip_header": "X-MyCount-Client-IP"
+  },
+  "protection": {
+    "verified": false,
+    "journal_unit": "mycount-server.service",
+    "rules": [
+      {"name": "flood", "event": "collection_request", "find_time": 60, "max_retry": 60},
+      {"name": "malformed", "event": "malformed_payload", "find_time": 60, "max_retry": 5}
+    ]
+  }
+}

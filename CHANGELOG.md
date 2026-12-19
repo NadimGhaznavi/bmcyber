@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### Summary
+
+Applications can request HTTPS load balancing, journal protection or both
+through a reviewed JSON declaration. MyCount is the first registration,
+with routing and enforcement off by default.
+
+### Added
+
+- Validate versioned application declarations and generate host-specific
+  HAProxy routes, backend health checks and client IP headers. Keep the
+  readiness probe private and deny requests without a matching route.
+- Document the registration contract and offline configuration check.
+  Test a second application through onboarding and removal, native TLS
+  routing, unhealthy backends and effective Fail2ban overrides. Reject
+  unowned declarations and retain a valid empty application directory
+  after the final registration is removed.
+
+### Changed
+
+- Replace fixed MyCount policy files with per-rule native Fail2ban defaults.
+  Track installed jail names through upgrade and removal, preserving
+  operator overrides. Require timestamp-free journal events and verified
+  producers before enabling detection. MyCount no longer emits these events.
+  Existing installations with the old ownership layout need explicit
+  retirement before adopting the new layout.
+
 ## [0.4.3] - 2026-12-19 @ 15:35
 
 ### Summary

@@ -15,7 +15,7 @@ from bmcyber.constants.DService import DService
 from bmcyber.constants.DZMQ import DZMQ
 from bmcyber.constants.DPolicy import DPolicy
 from bmcyber.interface.Configuration import Configuration
-from bmcyber.interface import Gateway
+from bmcyber.interface import Applications, Gateway, JournalPolicy
 from bmcyber.interface.Nftables import Nftables
 from bmcyber.interface.ServiceControl import ServiceControl, owned_resources
 
@@ -53,16 +53,14 @@ class ServiceInstallation:
 
     def preflight(self, action):
         owned = self.owned()
-        self.control.gateway = DGateway.PROXY_CONFIG in owned
+        self.control.select(owned)
         self.gateway_files = {}
         if action == InstallationAction.UNINSTALL and not owned:
             return
         for relative in owned:
             self.safe(self.root / relative)
-        retained = self.destination / DFail2ban.RETAINED_JAIL
-        self.safe(retained)
-        if retained.exists() and not retained.is_file():
-            raise ValueError(f'Retained jail configuration is not a regular file: {retained}')
+            if (self.root / relative).exists() and not (self.root / relative).is_file():
+                raise ValueError(f'Expected a regular service resource: {relative}')
         required = (DService.SYSTEMCTL, DPolicy.NFT_EXECUTABLE)
         if action != InstallationAction.UNINSTALL:
             required += (DFail2ban.CLIENT, DFail2ban.SERVER)
@@ -72,33 +70,41 @@ class ServiceInstallation:
                 required += (DService.GROUPADD,)
             self.safe(self.destination / DBMCyber.CONFIG_FILE)
             Configuration.load(self.destination / DBMCyber.CONFIG_FILE)
-        elif self.control.jails.running():
+        elif self.control.jails.names and self.control.jails.running():
             required += (DFail2ban.CLIENT,)
         for executable in required:
             if self.which(executable) is None:
                 raise ValueError(f'missing required executable: {executable}')
+        if action == InstallationAction.UNINSTALL:
+            if self.firewall.exists():
+                self.firewall.inspect()
+            return
+
+        self.applications = Applications.load(self.checkout)
+        self.service_files = JournalPolicy.configuration(self.applications.rules)
         for original, relative in self.RESOURCES.items():
+            if not (self.checkout / original).is_file():
+                raise ValueError(f'missing service source: {original}')
+            self.service_files[relative] = (self.checkout / original).read_bytes()
+        for relative in self.service_files:
             target = self.root / relative
             self.safe(target)
             if target.exists() and (not target.is_file() or relative not in owned):
                 raise ValueError(f'refusing an unowned service resource: {target}')
-            if action != InstallationAction.UNINSTALL and not (self.checkout / original).is_file():
-                raise ValueError(f'missing service source: {original}')
-        if action != InstallationAction.UNINSTALL:
-            self.check_journal()
-            self.firewall.initialize(check=True)
-            self.control.jails.check()
-            name_file = self.root / DGateway.NAME_FILE
-            self.safe(name_file)
-            if name_file.exists() or self.control.gateway:
-                for relative in DGateway.FILES:
-                    target = self.root / relative
-                    self.safe(target)
-                    if target.exists() and (not target.is_file() or relative not in owned):
-                        raise ValueError(f'refusing an unowned gateway resource: {target}')
-                self.gateway_files = Gateway.prepare(self)
-        elif owned and self.firewall.exists():
-            self.firewall.inspect()
+        self.check_journal()
+        self.firewall.initialize(check=True)
+        JournalPolicy.check_candidate(self, owned, self.service_files, self.applications.rules)
+        name_file = self.root / DGateway.NAME_FILE
+        self.safe(name_file)
+        if self.applications.routes and not name_file.exists():
+            raise ValueError('Enabled application routes require a configured gateway')
+        if name_file.exists() or self.control.gateway:
+            for relative in DGateway.FILES:
+                target = self.root / relative
+                self.safe(target)
+                if target.exists() and (not target.is_file() or relative not in owned):
+                    raise ValueError(f'refusing an unowned gateway resource: {target}')
+            self.gateway_files = Gateway.prepare(self, self.applications.routes)
 
     def check_journal(self):
         server = Path(self.which(DFail2ban.SERVER))
@@ -142,24 +148,19 @@ class ServiceInstallation:
         configuration = self.destination / DBMCyber.CONFIG_FILE
         if not configuration.exists():
             self.atomic_write(configuration, (json.dumps(Configuration.defaults(), indent=2) + '\n').encode())
-        resources = [*self.RESOURCES.values(), *self.gateway_files]
+        files = self.service_files | self.gateway_files
+        # Stop used the previous inventory. Retire only its obsolete pairs
+        # before recording the new inventory and starting the new jails.
+        for relative in set(self.owned()) - files.keys():
+            (self.root / relative).unlink(missing_ok=True)
         self.atomic_write(self.destination / self.OWNERSHIP,
-                          (json.dumps(resources, indent=2) + '\n').encode())
-        for original, relative in self.RESOURCES.items():
-            target = self.root / relative
-            if original == DFail2ban.JAIL_SOURCE:
-                if target.exists():
-                    continue
-                retained = self.destination / DFail2ban.RETAINED_JAIL
-                content = retained.read_bytes() if retained.exists() else (self.checkout / original).read_bytes()
-            else:
-                content = (self.checkout / original).read_bytes()
-            self.atomic_write(target, content)
-        for relative, content in self.gateway_files.items():
+                          (json.dumps(list(files), indent=2) + '\n').encode())
+        for relative, content in files.items():
             self.atomic_write(self.root / relative, content)
-        self.control.gateway = bool(self.gateway_files)
+        self.control.select(files)
         self.control.reload()
-        self.control.jails.check()
+        JournalPolicy.check_effective(self.command, self.root / DFail2ban.ROOT,
+                                      self.applications.rules, files[DFail2ban.ACTION])
 
     def start(self):
         self.control.start(enable=True)
@@ -175,9 +176,6 @@ class ServiceInstallation:
         if not owned:
             return
         self.stop()
-        jail = self.root / self.RESOURCES[DFail2ban.JAIL_SOURCE]
-        if jail.exists():
-            self.atomic_write(self.destination / DFail2ban.RETAINED_JAIL, jail.read_bytes())
         self.control.disable()
         self.firewall.uninstall()
         for relative in owned:

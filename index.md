@@ -14,8 +14,9 @@ permalink: /
 
 BMCyber adds host-local timed IP blocking to application abuse detection.
 The thin client sends ban requests over a Linux IPC socket; the root BMCyber
-service blocks the address with nftables. Two initially disabled Fail2ban jails
-consume MyCount's systemd journal for request floods and malformed submissions.
+service blocks the address with nftables. Applications register
+HTTPS routes, journal detection policies or both through one JSON file each.
+MyCount is registered with both capabilities inactive.
 
 The default block lasts **20 hours plus a random 0–4 hours** and covers all
 inbound traffic from the address. Fail2ban's unban, stop and flush hooks are
@@ -33,6 +34,7 @@ on port 9443. With no applications configured it denies every public request.
 
 ## Documentation
 
+- [Application registration]({{ site.baseurl }}{% link pages/applications.md %}) covers the version 1 contract, validation, rollout and removal.
 - [MyCount integration]({{ site.baseurl }}{% link pages/mycount-integration.md %}): journal events, thresholds, exemptions and activation checks.
 - [Installation and operation]({{ site.baseurl }}{% link pages/installation.md %}): dependencies, configuration, lifecycle commands, protocol and verification.
 
