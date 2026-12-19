@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-19 @ 16:08
+
 ### Summary
 
 Successful installs and upgrades now print one confirmation line. If a
