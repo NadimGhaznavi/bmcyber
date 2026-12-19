@@ -4,13 +4,16 @@ import pytest
 
 from bmcyber import services
 from bmcyber.interface.Configuration import Configuration
+from bmcyber.interface.MyCountJails import MyCountJails
 from bmcyber.interface.ServiceControl import ServiceControl
 from bmcyber.constants.DFail2ban import DFail2ban
 
 
 CHECK = ['fail2ban-client', '-t']
-START_JAILS = [['systemctl', 'start', 'fail2ban.service']] + [
-    ['fail2ban-client', 'reload', '--if-exists', jail] for jail in DFail2ban.JAILS]
+START_FAIL2BAN = ['systemctl', 'start', 'fail2ban.service']
+PING = ['fail2ban-client', 'ping']
+RELOADS = [['fail2ban-client', 'reload', '--if-exists', jail] for jail in DFail2ban.JAILS]
+START_JAILS = [START_FAIL2BAN, PING, *RELOADS]
 STOP_JAILS = [['systemctl', 'is-active', '--quiet', 'fail2ban.service']]
 for jail in DFail2ban.JAILS:
     STOP_JAILS += [['fail2ban-client', 'status', jail], ['fail2ban-client', 'stop', jail]]
@@ -33,6 +36,68 @@ def test_cli_uses_shared_control_with_explicit_order(monkeypatch, action, expect
     monkeypatch.setattr(Configuration, 'load', lambda: calls.append('validated'))
     assert services.main([action]) == 0
     assert calls == (['validated'] if action != 'stop' else []) + expected
+
+
+def test_jails_wait_for_socket_and_retry_only_ping(monkeypatch):
+    calls = []
+    delays = []
+    monkeypatch.setattr('bmcyber.interface.MyCountJails.sleep', delays.append)
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if command == PING:
+            assert not kwargs['check']
+            if calls.count(PING) == 1:
+                return subprocess.CompletedProcess(command, 255, stderr='Could not find server')
+            if calls.count(PING) == 2:
+                raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+        return subprocess.CompletedProcess(command, 0)
+
+    MyCountJails(run=run).start()
+    assert calls == [START_FAIL2BAN, PING, PING, PING, *RELOADS]
+    assert delays == [DFail2ban.READY_INTERVAL] * 2
+
+
+def test_jails_timeout_caps_ping_and_sleep_and_skips_reload(monkeypatch):
+    calls = []
+    now = 0.0
+
+    def advance(seconds):
+        nonlocal now
+        now += seconds
+
+    monkeypatch.setattr('bmcyber.interface.MyCountJails.monotonic', lambda: now)
+    monkeypatch.setattr('bmcyber.interface.MyCountJails.sleep', advance)
+    monkeypatch.setattr(DFail2ban, 'READY_TIMEOUT', 0.25)
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if command == PING:
+            assert 0 < kwargs['timeout'] <= 0.25 - now
+            return subprocess.CompletedProcess(command, 255, stderr='Could not find server')
+        return subprocess.CompletedProcess(command, 0)
+
+    with pytest.raises(subprocess.TimeoutExpired) as failure:
+        MyCountJails(run=run).start()
+    assert failure.value.cmd == PING
+    assert failure.value.stderr == 'Could not find server'
+    assert now == 0.25
+    assert calls == [START_FAIL2BAN, PING, PING, PING]
+
+
+@pytest.mark.parametrize('failed', [START_FAIL2BAN, RELOADS[0]])
+def test_jail_start_does_not_retry_service_or_reload_failures(failed):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if command == failed:
+            raise subprocess.CalledProcessError(1, command)
+        return subprocess.CompletedProcess(command, 0)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        MyCountJails(run=run).start()
+    assert calls == START_JAILS[:START_JAILS.index(failed) + 1]
 
 
 def test_invalid_configuration_prevents_stopping_and_failed_stop_prevents_start(monkeypatch, capsys):

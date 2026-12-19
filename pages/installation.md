@@ -129,9 +129,15 @@ sudo scripts/services restart
 sudo scripts/services stop
 ```
 
-Start brings up BMCyber before Fail2ban and the two MyCount jails. Stop stops
-only those jails before BMCyber. Restart validates application and Fail2ban
-configuration first. Unrelated Fail2ban jails remain running.
+Start brings up BMCyber first, then starts Fail2ban. The installer and service
+commands immediately run `fail2ban-client ping` and wait up to 10 seconds for
+a successful response before reloading the two MyCount jails. A timeout skips
+both reloads and leaves the last successful deployment version unchanged.
+If this happens, check `systemctl status fail2ban.service` and
+`fail2ban-client ping` before retrying.
+
+Stop stops only those jails before BMCyber. Restart validates application
+and Fail2ban configuration first. Unrelated Fail2ban jails remain running.
 `scripts/services` always launches the installed `bmcyber.services` module with
 the production venv. Its systemd interface is also used by the installer.
 Add the account running any non-root action client to the `bmcyber` group and

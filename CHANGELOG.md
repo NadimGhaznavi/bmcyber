@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Summary
+
+BMCyber now waits for Fail2ban to answer before reloading its MyCount jails,
+so a slow control socket no longer causes an immediate startup failure.
+
+### Fixed
+
+- During install, upgrade, start and restart, retry only `fail2ban-client ping`
+  for up to 10 seconds. On timeout, report the failure, skip jail reloads
+  and preserve the last successful deployment version. Document recovery
+  and test delayed readiness, timeouts and command failures.
+
 ## [0.4.1] - 2026-12-19 @ 15:01
 
 ### Summary
