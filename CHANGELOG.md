@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-19 @ 15:55
+
 ### Summary
 
 Applications can request HTTPS load balancing, journal protection or both
