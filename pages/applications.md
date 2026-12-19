@@ -144,11 +144,9 @@ the previously installed jails, removes retired defaults and regenerates
 routes. Operator files survive. Review them before reusing names. Removing
 a registration leaves existing kernel bans to expire normally.
 
-**Earlier installations** with the combined MyCount filter and managed
-`.local` file have a different ownership record. The new installer refuses
-that layout. Plan a separate retirement using the matching old checkout,
-preserve operator settings for review and validate a fresh installation.
-There is no automatic conversion. See the [MyCount example]({{ site.baseurl }}{% link pages/mycount-integration.md %}).
+For a 0.4.3 core installation with the combined MyCount jail file,
+follow the [one-time cleanup procedure]({{ site.baseurl }}{% link pages/installation.md %}#core-cleanup)
+before upgrading. See the [MyCount example]({{ site.baseurl }}{% link pages/mycount-integration.md %}).
 
 ---
 
