@@ -5,8 +5,11 @@ import re
 
 from bmcyber.constants.DApplication import DApplication as A
 from bmcyber.constants.DFail2ban import DFail2ban as F
+from bmcyber.constants.DGateway import DGateway as G
 from bmcyber.constants.DPolicy import DPolicy
-from bmcyber.entity.Applications import Applications, JournalRule, Route
+from bmcyber.constants.DText import DText
+from bmcyber.entity.Applications import Applications, Endpoint, JournalRule, Route
+from bmcyber.interface.CommandText import command_text
 from bmcyber.interface.Gateway import checked_name
 
 
@@ -46,8 +49,36 @@ def backend(value):
     return f'{host}:{port}'
 
 
+def endpoint_error(key, **values):
+    localizer, locale = command_text()
+    return ValueError(localizer.text(key, locale=locale, **values))
+
+
+def endpoints_for(items, health_check):
+    if not isinstance(items, list):
+        raise endpoint_error(DText.ENDPOINT_LIST)
+    endpoints = []
+    seen = set()
+    for index, item in enumerate(items):
+        fields(item, {A.METHOD, A.PATH})
+        method, path = item[A.METHOD], item[A.PATH]
+        if method not in A.PUBLIC_METHODS:
+            raise endpoint_error(DText.ENDPOINT_METHOD, index=index, methods=', '.join(A.PUBLIC_METHODS))
+        if (not isinstance(path, str) or not re.fullmatch(A.HTTP_PATH, path)
+                or '//' in path or any(part in ('.', '..') for part in path.split('/'))):
+            raise endpoint_error(DText.ENDPOINT_PATH, index=index)
+        if path in (G.READY_PATH, health_check):
+            raise endpoint_error(DText.ENDPOINT_RESERVED, path=path)
+        endpoint = Endpoint(method, path)
+        if endpoint in seen:
+            raise endpoint_error(DText.ENDPOINT_DUPLICATE, method=method, path=path)
+        seen.add(endpoint)
+        endpoints.append(endpoint)
+    return tuple(endpoints)
+
+
 def route_for(app, data):
-    fields(data, {A.ENABLED, A.HOSTNAME, A.BACKENDS, A.HEALTH}, (A.HEADER,))
+    fields(data, {A.ENABLED, A.HOSTNAME, A.BACKENDS, A.HEALTH}, (A.HEADER, A.ENDPOINTS))
     if type(data[A.ENABLED]) is not bool or not isinstance(data[A.HOSTNAME], str):
         raise ValueError('expected boolean enabled and DNS hostname')
     if not isinstance(data[A.BACKENDS], list) or not data[A.BACKENDS]:
@@ -55,9 +86,10 @@ def route_for(app, data):
     servers = tuple(backend(item) for item in data[A.BACKENDS])
     if len(set(servers)) != len(servers):
         raise ValueError('duplicate backend')
-    path = token(data[A.HEALTH], r'/[A-Za-z0-9_./-]*', A.HEALTH)
+    path = token(data[A.HEALTH], A.HTTP_PATH, A.HEALTH)
     header = token(data.get(A.HEADER, A.DEFAULT_HEADER), r'X-(?:[A-Za-z0-9]+-)*Client-IP', A.HEADER)
-    return Route(app, checked_name(data[A.HOSTNAME]), servers, path, header)
+    endpoints = endpoints_for(data.get(A.ENDPOINTS, []), path)
+    return Route(app, checked_name(data[A.HOSTNAME]), servers, path, header, endpoints)
 
 
 def rules_for(app, data):

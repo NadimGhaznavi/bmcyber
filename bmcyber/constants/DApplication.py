@@ -13,6 +13,11 @@ class DApplication:
     HOSTNAME: Final = 'hostname'
     BACKENDS: Final = 'backends'
     HEALTH: Final = 'health_check'
+    ENDPOINTS: Final = 'endpoints'
+    METHOD: Final = 'method'
+    PATH: Final = 'path'
+    PUBLIC_METHODS: Final = ('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS')
+    HTTP_PATH: Final = r'/[A-Za-z0-9_./-]*'
     HEADER: Final = 'client_ip_header'
     DEFAULT_HEADER: Final = 'X-Client-IP'
     VERIFIED: Final = 'verified'
