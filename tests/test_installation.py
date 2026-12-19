@@ -159,6 +159,35 @@ def test_failed_activation_never_advances_success_marker(deployment):
     installation.apply('uninstall')
 
 
+@pytest.mark.parametrize('action', ['install', 'upgrade'])
+def test_fail2ban_readiness_timeout_prevents_deployment_success(deployment, monkeypatch, action):
+    installation, host, calls = deployment
+    marker = installation.destination / DInstallation.VERSION_MARKER
+    if action == 'upgrade':
+        installation.apply('install')
+        marker.write_text('previous\n')
+        calls.clear()
+
+    installation.apply(action, check=True)
+    assert [DFail2ban.CLIENT, 'ping'] not in calls
+    normal_run = host.control.jails.run
+
+    def unresponsive(command, **kwargs):
+        if command == [DFail2ban.CLIENT, 'ping']:
+            raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+        return normal_run(command, **kwargs)
+
+    host.control.jails.run = unresponsive
+    monkeypatch.setattr(DFail2ban, 'READY_TIMEOUT', 0.01)
+    with pytest.raises(subprocess.TimeoutExpired):
+        installation.apply(action)
+    assert not any(cmd[:2] == [DFail2ban.CLIENT, 'reload'] for cmd in calls)
+    if action == 'upgrade':
+        assert marker.read_text() == 'previous\n'
+    else:
+        assert not marker.exists()
+
+
 def test_symlink_and_manifest_escape_rejected(deployment, tmp_path):
     installation, host, _ = deployment
     outside = tmp_path / 'outside'

@@ -6,6 +6,9 @@ class DFail2ban:
     CLIENT: Final[str] = 'fail2ban-client'
     SERVER: Final[str] = 'fail2ban-server'
     UNIT: Final[str] = 'fail2ban.service'
+    READY_TIMEOUT: Final[float] = 10.0
+    PING_TIMEOUT: Final[float] = 1.0
+    READY_INTERVAL: Final[float] = 0.1
     MYCOUNT_UNIT: Final[str] = 'mycount-server.service'
     FILTER: Final[str] = 'bmcyber-mycount'
     FLOOD: Final[str] = 'bmcyber-mycount-flood'
