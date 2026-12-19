@@ -12,6 +12,7 @@ from bmcyber.constants.DInstallation import DInstallation
 from bmcyber.constants.DService import DService
 from bmcyber.constants.DGateway import DGateway as G
 from bmcyber.constants.DFail2ban import DFail2ban
+from bmcyber.interface import Applications, JournalPolicy
 from bmcyber.interface.Installation import Installation, relative_path
 from bmcyber.interface.ServiceInstallation import ServiceInstallation
 
@@ -67,15 +68,22 @@ def deployment(tmp_path):
             assert arguments[1] == 'verify'
         else:
             assert arguments[0] in ('systemctl', 'fail2ban-client', 'groupadd'), arguments
-        return subprocess.CompletedProcess(arguments, 0, stdout='ok', stderr='')
+        output = "['set', 'loglevel', 'INFO']" if arguments[-1] == '-d' else 'ok'
+        return subprocess.CompletedProcess(arguments, 0, stdout=output, stderr='')
 
     server = tmp_path / 'fail2ban-server'
     server.write_text('#! /usr/bin/python3\n')
     firewall = Firewall()
-    host = ServiceInstallation(ROOT, destination, root=tmp_path / 'host', run=run,
+    checkout = tmp_path / 'checkout'
+    for tree in DInstallation.COPY_TREES:
+        source = ROOT / 'tests/fixtures' if tree == 'applications' else ROOT
+        shutil.copytree(source / tree, checkout / tree, ignore=shutil.ignore_patterns('__pycache__'))
+    for name in DInstallation.COPY_FILES:
+        shutil.copy2(ROOT / name, checkout / name)
+    host = ServiceInstallation(checkout, destination, root=tmp_path / 'host', run=run,
                                which=lambda executable: str(server) if executable == DFail2ban.SERVER else executable,
                                firewall=firewall)
-    installation = Installation(ROOT, destination=destination, host=host, run=run)
+    installation = Installation(checkout, destination=destination, host=host, run=run)
     return installation, host, calls
 
 
@@ -184,8 +192,9 @@ def test_install_reinstall_upgrade_uninstall_and_reinstall_preserve_operator_dat
     data = json.loads(configuration.read_text())
     data['ban']['base_hours'] = 21
     configuration.write_text(json.dumps(data))
-    jail = host.root / host.RESOURCES[DFail2ban.JAIL_SOURCE]
-    jail.write_text(jail.read_text().replace('127.0.0.0/8 ::1', '127.0.0.0/8 ::1 192.0.2.99'))
+    default = host.root / DFail2ban.JAIL.format('bmcyber-mycount-flood')
+    jail = default.with_suffix('.local')
+    jail.write_text('[bmcyber-mycount-flood]\nignoreip = 127.0.0.0/8 ::1 192.0.2.99\n')
     unrelated = host.root / 'etc/fail2ban/jail.d/unrelated.local'
     unrelated.parent.mkdir(parents=True, exist_ok=True)
     unrelated.write_text('[unrelated]\nenabled = false\n')
@@ -201,8 +210,8 @@ def test_install_reinstall_upgrade_uninstall_and_reinstall_preserve_operator_dat
     assert unrelated.exists()
     assert (base / 'operator-notes.txt').read_text() == 'keep me'
     assert configuration.exists()
-    assert '192.0.2.99' in (base / DFail2ban.RETAINED_JAIL).read_text()
-    assert not jail.exists()
+    assert '192.0.2.99' in jail.read_text()
+    assert not default.exists()
     assert not (base / '.deployment-version').exists()
     assert not (base / '.venv').exists()
     installation.apply('install')
@@ -300,16 +309,22 @@ def test_empty_enforcement_removal_hooks():
 def test_mycount_jails_are_disabled_and_have_independent_policies():
     import configparser
     config = configparser.ConfigParser(interpolation=None)
-    config.read(ROOT / DFail2ban.JAIL_SOURCE)
-    assert config.sections() == list(DFail2ban.JAILS)
-    for jail, event, threshold in DFail2ban.RULES:
+    rules = Applications.load(ROOT / 'tests/fixtures').rules
+    files = JournalPolicy.configuration(rules)
+    assert [(rule.jail, rule.event, rule.max_retry) for rule in rules] == [
+        ('bmcyber-mycount-flood', 'collection_request', 60),
+        ('bmcyber-mycount-malformed', 'malformed_payload', 5)]
+    for rule in rules:
+        jail = rule.jail
+        assert not rule.verified
+        config.read_string(files[DFail2ban.JAIL.format(jail)].decode())
         section = config[jail]
         assert not section.getboolean('enabled')
         assert section['backend'] == 'systemd'
         assert 'logpath' not in section
-        assert section['filter'] == f'{DFail2ban.FILTER}[event={event}]'
-        assert section.getint('findtime') == DFail2ban.FINDTIME
-        assert section.getint('maxretry') == threshold
+        assert section['filter'] == jail
+        assert section.getint('findtime') == 60
+        assert section.getint('maxretry') == rule.max_retry
         assert section['usedns'] == 'no'
         assert section['action'] == f'bmcyber[source={jail}]'
 
@@ -333,11 +348,12 @@ def test_uninstall_needs_no_fail2ban_client_when_daemon_is_inactive(deployment):
     assert not any(command[0] == DFail2ban.CLIENT for command in calls)
 
 
-def test_unsafe_retained_jail_is_rejected_before_stopping(deployment, tmp_path):
+def test_unsafe_owned_jail_is_rejected_before_stopping(deployment, tmp_path):
     installation, host, calls = deployment
     installation.apply('install')
-    retained = installation.destination / DFail2ban.RETAINED_JAIL
-    retained.symlink_to(tmp_path / 'operator-data')
+    jail = host.root / DFail2ban.JAIL.format('bmcyber-mycount-flood')
+    jail.unlink()
+    jail.symlink_to(tmp_path / 'operator-data')
     for check in (True, False):
         calls.clear()
         with pytest.raises(ValueError, match='symlink'):
@@ -353,7 +369,7 @@ def test_service_lifecycle_leaves_fail2ban_running(deployment):
     assert ['systemctl', 'stop', 'bmcyber.service'] in calls
     installation.apply('uninstall')
     assert not any(command == ['systemctl', 'stop', 'fail2ban.service'] or command == ['fail2ban-client', 'reload'] for command in calls)
-    for jail in DFail2ban.JAILS:
+    for jail in ("bmcyber-mycount-flood", "bmcyber-mycount-malformed"):
         assert ['fail2ban-client', 'stop', jail] in calls
         assert ['fail2ban-client', 'reload', '--if-exists', jail] in calls
 
@@ -657,3 +673,78 @@ def test_real_venv_imports_deployed_app_without_source_checkout(tmp_path, monkey
                    cwd=destination, env=environment, check=True, capture_output=True)
     installation.apply('uninstall')
     assert not (destination / '.venv').exists()
+
+
+def test_second_application_install_upgrade_remove_without_source_changes(deployment):
+    installation, host, calls = deployment
+    checkout = installation.checkout
+    installation.apply('install')
+    declaration = checkout / 'applications/shop.json'
+    data = {
+        'version': 1, 'application': 'shop',
+        'load_balancing': {'enabled': True, 'hostname': 'shop.example',
+                           'backends': ['192.0.2.1:8000', '192.0.2.2:8000'], 'health_check': '/ok'},
+        'protection': {'verified': False, 'journal_unit': 'shop.service',
+                       'rules': [{'name': 'abuse', 'event': 'abuse', 'find_time': 120, 'max_retry': 1}]},
+    }
+    declaration.write_text(json.dumps(data))
+    calls.clear()
+    with pytest.raises(ValueError, match='configured gateway'):
+        installation.apply('upgrade')
+    assert not any(cmd[0] == 'systemctl' for cmd in calls)
+    gateway_inputs(host.root)
+    name = 'bmcyber-shop-abuse'
+    jail = host.root / DFail2ban.JAIL.format(name)
+    journal_filter = host.root / DFail2ban.FILTER.format(name)
+    jail.write_text('foreign')
+    with pytest.raises(ValueError, match='unowned'):
+        installation.apply('upgrade')
+    assert jail.read_text() == 'foreign'
+    jail.unlink()
+    installation.apply('upgrade', check=True)
+    assert not jail.exists()
+    assert not any(cmd[0] == 'systemctl' for cmd in calls)
+    installation.apply('upgrade')
+    assert 'findtime = 120' in jail.read_text()
+    assert 'event=abuse' in journal_filter.read_text()
+    assert 'backend app_shop' in (host.root / G.PROXY_CONFIG).read_text()
+    assert 'count.osoyalce.com' not in (host.root / G.PROXY_CONFIG).read_text()
+    assert any(cmd[0] == G.OPENSSL and 'shop.example' in cmd for cmd in calls)
+    assert [DFail2ban.CLIENT, 'reload', '--if-exists', name] in calls
+    assert [DFail2ban.CLIENT, 'stop', name] not in calls
+    assert Applications.load(installation.destination) == Applications.load(checkout)
+    data['protection']['rules'][0]['max_retry'] = 0
+    declaration.write_text(json.dumps(data))
+    calls.clear()
+    with pytest.raises(ValueError, match='max_retry'):
+        installation.apply('upgrade')
+    assert not any(cmd[0] == 'systemctl' for cmd in calls)
+    override = jail.with_suffix('.local')
+    override.write_text('[bmcyber-shop-abuse]\nenabled = false\n')
+    declaration.unlink()
+    installation.apply('upgrade')
+    assert [DFail2ban.CLIENT, 'stop', name] in calls
+    assert [DFail2ban.CLIENT, 'reload', '--if-exists', name] not in calls
+    assert not jail.exists() and not journal_filter.exists()
+    assert override.is_file()
+    assert 'backend' not in (host.root / G.PROXY_CONFIG).read_text()
+    assert (host.root / DFail2ban.JAIL.format('bmcyber-mycount-flood')).is_file()
+    (checkout / 'applications/mycount.json').unlink()
+    installation.apply('upgrade')
+    assert not host.control.jails.names
+    assert Applications.load(installation.destination).rules == ()
+    installation.apply('uninstall')
+    assert override.is_file()
+
+
+def test_unmanaged_registration_fails_preflight_and_survives_removal(deployment):
+    installation, host, calls = deployment
+    installation.apply('install')
+    unexpected = installation.destination / 'applications/foreign.json'
+    unexpected.write_text('{}')
+    calls.clear()
+    with pytest.raises(ValueError, match='Unowned application'):
+        installation.apply('upgrade')
+    assert not any(cmd[0] == 'systemctl' for cmd in calls)
+    installation.apply('uninstall')
+    assert unexpected.read_text() == '{}'

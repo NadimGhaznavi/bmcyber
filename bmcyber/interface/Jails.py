@@ -1,4 +1,4 @@
-"""Native controls for BMCyber's two owned MyCount jails only."""
+"""Native controls for BMCyber's installed jails only."""
 import subprocess
 from time import monotonic, sleep
 
@@ -7,9 +7,10 @@ from bmcyber.constants.DInstallation import DInstallation
 from bmcyber.constants.DService import DService
 
 
-class MyCountJails:
-    def __init__(self, *, run=subprocess.run):
+class Jails:
+    def __init__(self, names=(), *, run=subprocess.run):
         self.run = run
+        self.names = names
 
     def command(self, *arguments, check=True, timeout=DInstallation.COMMAND_TIMEOUT):
         return self.run(list(arguments), check=check, text=True,
@@ -20,9 +21,6 @@ class MyCountJails:
         if result.returncode not in (0, DFail2ban.INACTIVE):
             raise ValueError('Cannot determine the Fail2ban service state')
         return result.returncode == 0
-
-    def check(self):
-        self.command(DFail2ban.CLIENT, '-t')
 
     def wait_until_ready(self):
         # A Type=simple unit can be active before its control socket accepts requests.
@@ -46,13 +44,15 @@ class MyCountJails:
     def start(self):
         self.command(DService.SYSTEMCTL, 'start', DFail2ban.UNIT)
         self.wait_until_ready()
-        for jail in DFail2ban.JAILS:
+        for jail in self.names:
             self.command(DFail2ban.CLIENT, 'reload', '--if-exists', jail)
 
     def stop(self):
+        if not self.names:
+            return
         if not self.running():
             return
-        for jail in DFail2ban.JAILS:
+        for jail in self.names:
             status = self.command(DFail2ban.CLIENT, 'status', jail, check=False)
             if status.returncode == 0:
                 self.command(DFail2ban.CLIENT, 'stop', jail)

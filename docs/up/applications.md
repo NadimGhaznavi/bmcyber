@@ -1,0 +1,97 @@
+# UC-APPLICATIONS · Register an application for shared services
+
+[Scenario index](README.md) · [Operator and application contract](../../pages/applications.md)
+
+## Use case
+
+The project owner requested configuration-only onboarding with MyCount
+as the first consumer. An application team supplies one declaration for
+routing, journal protection or both. The operator reviews the requested
+services and applies the normal update. A bad declaration or native
+candidate must fail before shutdown. Removing the final registration
+must leave a working core and a deny-by-default gateway if installed.
+
+## Analysis
+
+Applications define the HTTP destinations, health behavior, trusted
+address handling and the meaning of journal events. BMCyber validates
+requests, owns native service files and controls enforcement. The reviewed
+file in this checkout is the handoff. There is no runtime import or
+service discovery between projects. JSON version 1, the shared certificate
+and the separate verification and activation steps are implementation
+decisions. The [original gateway](gateway.md) remains the no-route case.
+
+## Design
+
+```mermaid
+sequenceDiagram
+    actor Operator
+    participant Installer
+    participant Applications
+    participant Native as HAProxy and Fail2ban
+    participant Control as Service control
+    Operator->>Installer: Check or apply reviewed registrations
+    Installer->>Applications: Validate the complete source directory
+    Applications-->>Installer: Enabled routes and requested journal rules
+    Installer->>Native: Check candidate files and effective overrides
+    alt Invalid candidate or check only
+        Installer-->>Operator: Report result with running services unchanged
+    else Approved update
+        Installer->>Control: Stop using previous ownership
+        Installer->>Installer: Retire obsolete pairs and install new inventory
+        Installer->>Native: Recheck installed journal policies
+        Installer->>Control: Start using new ownership and verify health
+        Installer-->>Operator: Record version only after success
+    end
+```
+
+A route matches only its own SNI and Host. Per-backend health does not
+control VRRP eligibility. Each event has its own systemd filter, disabled
+jail and diagnostic source. Direct native daemon changes outside BMCyber
+are the operator's responsibility. Failure after shutdown requires operator
+recovery. The installer does not implement transactional rollback or migrate
+the previous combined MyCount ownership layout.
+
+## Artifacts
+
+- [Registration directory](../../applications/README.md), [MyCount](../../applications/mycount.json)
+  and [operational limitations](../../pages/mycount-integration.md). The
+  [site index](../../index.md) links the guide. [Pages configuration](../../_config.yml)
+  excludes the registrations.
+- [Contract constants](../../bmcyber/constants/DApplication.py),
+  [declaration reader](../../bmcyber/interface/Applications.py),
+  [route and rule values](../../bmcyber/entity/Applications.py) and
+  [offline validation](../../bmcyber/__main__.py).
+- [Gateway.prepare](../../bmcyber/interface/Gateway.py) and
+  [HAProxy.configuration](../../bmcyber/interface/HAProxy.py).
+- [Native policy](../../bmcyber/interface/JournalPolicy.py),
+  [paths](../../bmcyber/constants/DFail2ban.py), [shared action](../../fail2ban/action.d/bmcyber.conf)
+  and [ban client](../../bmcyber/client.py).
+- [Payload inventory](../../bmcyber/constants/DInstallation.py),
+  [installer](../../bmcyber/interface/Installation.py), [host preflight and resources](../../bmcyber/interface/ServiceInstallation.py),
+  [service CLI](../../bmcyber/services.py), [ownership and ordering](../../bmcyber/interface/ServiceControl.py)
+  and [named jail control](../../bmcyber/interface/Jails.py). See the
+  [installation procedure](../../pages/installation.md).
+
+## Acceptance
+
+The local working tree based on 0.4.3 passed all 160 tests with both
+native tools available. The [declaration tests](../../tests/test_applications.py)
+exercise each combination, duplicate identities and malformed settings.
+[Lifecycle tests](../../tests/test_installation.py) add and remove a second app,
+preserve operator files and reject failed candidates. [Control tests](../../tests/test_services.py)
+exercise restart order and daemon failure. The [fixed test registration](../../tests/fixtures/applications/mycount.json)
+keeps these cases independent of later registrations.
+
+The [loopback TLS test](../../tests/test_routes_native.py) uses HAProxy 3.0.11,
+a temporary certificate and three HTTP servers. It checks two hostnames,
+request denial, header replacement, distribution and unhealthy backend
+exclusion. [Native journal tests](../../tests/test_mycount_native.py) use
+Fail2ban 1.1.0, synthetic journal metadata, effective operator overrides
+and local IPC with a fake firewall. To include these checks, set
+`BMCYBER_HAPROXY` to the HAProxy executable and `BMCYBER_FAIL2BAN_ROOT` to
+the extracted package root or `/` on a Debian host with the package.
+
+Live gateway rollout, real application traffic and journal acceptance are
+outstanding. The current MyCount development checkout removed its events.
+No live MyCount detection is claimed.

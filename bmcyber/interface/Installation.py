@@ -9,6 +9,7 @@ import tempfile
 import subprocess
 
 from bmcyber.constants.DBMCyber import DBMCyber
+from bmcyber.constants.DApplication import DApplication
 from bmcyber.constants.DInstallation import DInstallation, InstallationAction
 from bmcyber.interface.ServiceInstallation import ServiceInstallation
 
@@ -109,6 +110,15 @@ class Installation:
         if action == InstallationAction.UPGRADE and not previous:
             raise ValueError("No installation found; run install.sh first")
         current = [] if action == InstallationAction.UNINSTALL else self.source_files()
+        if action != InstallationAction.UNINSTALL:
+            applications = self.destination / DApplication.DIRECTORY
+            reject_symlinks(applications)
+            if applications.exists():
+                # The complete directory is consumed on restart. An unmanaged
+                # file would make the deployed snapshot differ from preflight.
+                for path in applications.iterdir():
+                    if path.relative_to(self.destination).as_posix() not in (previous or ()):
+                        raise ValueError(f'Unowned application declaration: {path}')
         if previous is not None:
             for name in set(current) - set(previous):
                 if (self.destination / name).exists():
@@ -238,6 +248,9 @@ class Installation:
             self.host.uninstall()
             if previous is not None:
                 self.remove_files(previous)
+                applications = self.destination / DApplication.DIRECTORY
+                if previous and not applications.is_symlink() and applications.is_dir() and not any(applications.iterdir()):
+                    applications.rmdir()
                 if self.venv_owned():
                     venv = self.destination / DInstallation.VENV_DIR
                     reject_symlinks(venv)
@@ -267,6 +280,10 @@ class Installation:
             mode = 0o755 if source.stat().st_mode & 0o111 else 0o644
             self.atomic_write(self.destination / name, source.read_bytes(), mode)
         self.remove_files(sorted(set(previous or ()) - set(names)))
+        # The file copier prunes empty directories when the last app leaves.
+        applications = self.destination / DApplication.DIRECTORY
+        reject_symlinks(applications)
+        applications.mkdir(exist_ok=True)
         self.atomic_write(self.destination / self.version_file, (self.checkout / self.version_file).read_bytes())
         self.prepare_python()
         self.host.configure()

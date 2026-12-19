@@ -2,11 +2,14 @@
 from typing import Final
 from enum import StrEnum
 
+from bmcyber.constants.DApplication import DApplication
+from bmcyber.constants.DFail2ban import DFail2ban
+
 
 class DInstallation:
     PROJECT_NAME: Final[str] = 'BMCyber'
     DEPLOYMENT_READY: Final[bool] = True
-    COPY_TREES: Final[tuple[str, ...]] = ('bmcyber', 'scripts', 'systemd', 'fail2ban')
+    COPY_TREES: Final[tuple[str, ...]] = ('bmcyber', 'scripts', 'systemd', 'fail2ban', DApplication.DIRECTORY)
     REQUIREMENTS_FILE: Final[str] = 'requirements.txt'
     COPY_FILES: Final[tuple[str, ...]] = (REQUIREMENTS_FILE,)
     MANIFEST: Final[str] = '.installation-manifest.json'
@@ -19,9 +22,7 @@ class DInstallation:
     CLIENT_LAUNCHER: Final[str] = 'scripts/bmcyber-client'
     SERVICE_RESOURCES: Final[tuple[tuple[str, str], ...]] = (
         ('systemd/bmcyber.service', 'etc/systemd/system/bmcyber.service'),
-        ('fail2ban/action.d/bmcyber.conf', 'etc/fail2ban/action.d/bmcyber.conf'),
-        ('fail2ban/filter.d/bmcyber-mycount.conf', 'etc/fail2ban/filter.d/bmcyber-mycount.conf'),
-        ('fail2ban/jail.d/bmcyber-mycount.local', 'etc/fail2ban/jail.d/bmcyber-mycount.local'),
+        (DFail2ban.ACTION_SOURCE, DFail2ban.ACTION),
     )
     VENV_DIR: Final[str] = '.venv'
     SYSTEM_PYTHON: Final[str] = '/usr/bin/python3'

@@ -55,6 +55,7 @@ exclude:
   - package.json
   - package-lock.json
   - bmcyber
+  - applications
   - conf
   - fail2ban
   - systemd
