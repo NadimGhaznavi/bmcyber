@@ -45,7 +45,8 @@ sequenceDiagram
     end
 ```
 
-A route matches only its own SNI and Host. Per-backend health does not
+A route requires its own SNI, Host and a declared method and path pair.
+Per-backend health does not
 control VRRP eligibility. Each event has its own systemd filter, disabled
 jail and diagnostic source. Direct native daemon changes outside BMCyber
 are the operator's responsibility. Failure after shutdown requires operator
@@ -95,6 +96,49 @@ the extracted package root or `/` on a Debian host with the package.
 Live gateway rollout, real application traffic and journal acceptance are
 outstanding. The current MyCount development checkout removed its events.
 No live MyCount detection is claimed.
+
+## Public endpoint allowlist
+
+The owner requested that enabling a hostname expose only the operations
+the application explicitly publishes. The reviewed version 1 declaration
+now carries an optional list of public endpoints. Omitted and empty lists
+both deny all public traffic, including for previously enabled registrations.
+Operators must review these lists before upgrading.
+
+```mermaid
+sequenceDiagram
+    actor Visitor
+    participant Proxy as HAProxy
+    participant App as Backend
+    Proxy->>App: Internal health check
+    Visitor->>Proxy: HTTPS request
+    alt SNI and Host match and the exact method and path are listed together
+        Proxy->>App: Forward request including query
+        App-->>Proxy: Application response
+        Proxy-->>Visitor: Response
+    else No authorized endpoint
+        Proxy-->>Visitor: 403 without contacting the application
+    end
+```
+
+[Applications.endpoints_for](../../bmcyber/interface/Applications.py) validates
+the [method vocabulary and fields](../../bmcyber/constants/DApplication.py),
+rejects duplicate pairs and reserves the [readiness path](../../bmcyber/constants/DGateway.py)
+and backend health path. [Diagnostic keys](../../bmcyber/constants/DText.py)
+link to the [English messages](../../bmcyber/locales/en.json).
+[Route](../../bmcyber/entity/Applications.py) holds the immutable pairs.
+[HAProxy.configuration](../../bmcyber/interface/HAProxy.py) sets the route
+only when all four conditions hold for the same request. Query validation
+remains with the application. Rate and body size checks are deferred.
+
+On the working tree based on 0.4.7, [declaration tests](../../tests/test_applications.py)
+checked invalid, missing and empty lists and the disabled MyCount registration.
+[Upgrade tests](../../tests/test_installation.py) confirmed that an invalid
+endpoint leaves the previous configuration running and an empty list removes
+public access. The [loopback TLS test](../../tests/test_routes_native.py)
+with HAProxy 3.0.11 observed allowed methods and query strings at the test
+backends and no forwarded requests for rejected pairs, private probes or
+the empty list. Live application traffic remains unverified.
 
 ## One-time 0.4.3 core cleanup
 

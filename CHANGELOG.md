@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Summary
+
+Enabling a hostname now exposes only the HTTP methods and paths the
+application explicitly lists. An omitted or empty list denies all public requests.
+
+### Changed
+
+- Add `load_balancing.endpoints` to version 1 registrations. Review enabled
+  registrations before upgrading. HAProxy matches each method and path
+  together and keeps probes private. MyCount lists its three public operations
+  with routing still disabled. Document migration and test registration
+  validation, upgrades and request forwarding through a local TLS gateway.
+
 ## [0.4.7] - 2026-12-19 @ 16:08
 
 ### Summary

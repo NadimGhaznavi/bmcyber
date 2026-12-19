@@ -6,6 +6,11 @@
     "hostname": "count.osoyalce.com",
     "backends": ["127.0.0.1:36666"],
     "health_check": "/health",
+    "endpoints": [
+      {"method": "POST", "path": "/count"},
+      {"method": "OPTIONS", "path": "/count"},
+      {"method": "GET", "path": "/get_count"}
+    ],
     "client_ip_header": "X-MyCount-Client-IP"
   },
   "protection": {

@@ -5,6 +5,7 @@ from typing import Final
 class DGateway:
     VIP: Final[str] = '192.168.0.10'
     PORT: Final[int] = 9443
+    READY_PATH: Final[str] = '/ready'
     VRID: Final[int] = 87
     # Interface, primary IPv4 address, VRRP priority.
     NODES: Final[dict[str, tuple[str, str, int]]] = {
