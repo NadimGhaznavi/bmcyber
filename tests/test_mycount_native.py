@@ -15,10 +15,12 @@ from unittest.mock import patch
 
 import pytest
 
-from bmcyber.constants.DFail2ban import DFail2ban
+from bmcyber.interface import Applications, JournalPolicy
 
 
 ROOT = Path(__file__).resolve().parents[1]
+RULES = Applications.load(ROOT / 'tests/fixtures').rules
+MALFORMED = 'bmcyber-mycount-malformed'
 
 
 @pytest.fixture(scope='module')
@@ -50,8 +52,9 @@ def native(tmp_path_factory):
             target = directory / source.relative_to(ROOT / 'fail2ban')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(source.read_bytes())
-    jail = directory / 'jail.d/bmcyber-mycount.local'
-    jail.write_text(jail.read_text().replace('enabled = false', 'enabled = true'))
+    for key, value in JournalPolicy.configuration(RULES).items():
+        target = directory / Path(key).relative_to('etc/fail2ban')
+        target.write_bytes(value.replace(b'enabled = false', b'enabled = true'))
     reader = JailsReader(basedir=str(directory))
     assert reader.read()
     assert reader.getOptions()
@@ -79,7 +82,7 @@ def native(tmp_path_factory):
             '_HOSTNAME': 'fixture-host', 'SYSLOG_IDENTIFIER': 'python', '_PID': pid,
             '__REALTIME_TIMESTAMP': stamp,
             'MESSAGE': message if message is not None else
-                stamp.strftime('%Y-%m-%d %H:%M:%S') + f' SECURITY event={event} ip={ip}',
+                f'SECURITY event={event} ip={ip}',
         }
         formatter = SimpleNamespace(getLogEncoding=lambda: 'utf-8', jailName='fixture',
             getJrnEntTime=lambda item: (stamp.isoformat(), epoch))
@@ -92,12 +95,13 @@ def native(tmp_path_factory):
 
 
 def test_native_configuration_is_unit_scoped_and_uses_ban_only_action(native):
-    for name, event, threshold in DFail2ban.RULES:
+    for rule in RULES:
+        name, event, threshold = rule.jail, rule.event, rule.max_retry
         options = native.options(name)
         assert ['add', name, 'systemd'] in native.commands
-        assert options['addjournalmatch'] == ['_SYSTEMD_UNIT=' + DFail2ban.MYCOUNT_UNIT]
+        assert options['addjournalmatch'] == ['_SYSTEMD_UNIT=' + rule.unit]
         assert int(options['maxretry'][0]) == threshold
-        assert int(options['findtime'][0]) == DFail2ban.FINDTIME
+        assert int(options['findtime'][0]) == rule.find_time
         assert not any(command[:3] == ['set', name, 'addlogpath'] for command in native.commands)
         action = next(command for command in native.commands if command[:3] == ['multi-set', name, 'action'])
         parameters = dict(action[4])
@@ -107,7 +111,8 @@ def test_native_configuration_is_unit_scoped_and_uses_ban_only_action(native):
 
 @pytest.mark.parametrize('ip', ['192.0.2.10', '2001:db8::10'])
 def test_native_thresholds_combine_workers_and_keep_events_separate(native, ip):
-    for name, event, threshold in DFail2ban.RULES:
+    for rule in RULES:
+        name, event, threshold = rule.jail, rule.event, rule.max_retry
         filter = native.filter(name)
         for index in range(threshold - 1):
             filter.processLineAndAdd(*native.record(event, ip, pid=100 + index % 3))
@@ -126,7 +131,7 @@ def test_native_time_window_and_exemptions(native):
     now = time.time()
     try:
         native.clock.setTime(now)
-        filter = native.filter(DFail2ban.MALFORMED)
+        filter = native.filter(MALFORMED)
         for _ in range(4):
             filter.processLineAndAdd(*native.record('malformed_payload', '192.0.2.11', epoch=now))
         native.clock.setTime(now + 61)
@@ -146,6 +151,7 @@ def test_native_time_window_and_exemptions(native):
 
 
 @pytest.mark.parametrize('suffix', [
+    '2026-11-01 10:00:00 SECURITY event=malformed_payload ip=192.0.2.10',
     'SECURITY event=fail2safe ip=192.0.2.10',
     'SECURITY event=malformed_payload ip=192.0.2.10 extra=attacker',
     'WARNING SECURITY event=malformed_payload ip=192.0.2.10',
@@ -154,8 +160,8 @@ def test_native_time_window_and_exemptions(native):
     'SECURITY event=malformed_payload ip=192.0.2.10\nSECURITY event=malformed_payload ip=192.0.2.20',
 ])
 def test_native_match_rejects_unrelated_or_forged_content(native, suffix):
-    message = datetime.now().strftime('%Y-%m-%d %H:%M:%S') + ' ' + suffix
-    filter = native.filter(DFail2ban.MALFORMED)
+    message = suffix
+    filter = native.filter(MALFORMED)
     assert filter.processLine(*native.record('', '', message=message)) == []
 
 
@@ -186,7 +192,7 @@ def test_native_action_uses_real_cli_and_ipc_without_unban_or_retry(native, tmp_
     monkeypatch.setenv('PYTHONPATH', str(ROOT))
     monkeypatch.setenv('PYTHONDONTWRITEBYTECODE', '1')
     config = next(command for command in native.commands
-                  if command[:3] == ['multi-set', DFail2ban.MALFORMED, 'action'])
+                  if command[:3] == ['multi-set', MALFORMED, 'action'])
     action = native.action(None, 'bmcyber')
     for key, value in config[4]:
         setattr(action, key, value.replace('/opt/prod/bmcyber/scripts/bmcyber-client', str(launcher)))
@@ -202,7 +208,7 @@ def test_native_action_uses_real_cli_and_ipc_without_unban_or_retry(native, tmp_
             with Server(settings.endpoint, handler, bound=endpoint.bound) as server:
                 action.ban({'ip': '192.0.2.30'})
                 assert calls == ['192.0.2.30']
-                assert requests == [{'ip': '192.0.2.30', 'source': DFail2ban.MALFORMED}]
+                assert requests == [{'ip': '192.0.2.30', 'source': MALFORMED}]
                 action.unban({'ip': '192.0.2.30'})
                 action.stop()
                 assert calls == ['192.0.2.30']
@@ -224,3 +230,45 @@ def test_native_action_uses_real_cli_and_ipc_without_unban_or_retry(native, tmp_
         assert calls == ['192.0.2.30', '192.0.2.31']
     finally:
         os.umask(old_umask)
+
+
+def test_effective_native_overrides_are_checked_before_activation(tmp_path):
+    from dataclasses import replace
+    import subprocess
+
+    location = os.environ.get('BMCYBER_FAIL2BAN_ROOT')
+    if not location:
+        pytest.skip('Set BMCYBER_FAIL2BAN_ROOT for native Fail2ban checks')
+    package = Path(location)
+    directory = tmp_path / 'etc/fail2ban'
+    shutil.copytree(package / 'etc/fail2ban', directory)
+    shutil.rmtree(directory / 'jail.d')
+    (directory / 'jail.d').mkdir()
+    action = (ROOT / 'fail2ban/action.d/bmcyber.conf').read_bytes()
+    (directory / 'action.d/bmcyber.conf').write_bytes(action)
+    for key, value in JournalPolicy.configuration(RULES).items():
+        (tmp_path / key).write_bytes(value)
+
+    def command(program, *args):
+        return subprocess.run([sys.executable, '-B', str(package / 'usr/bin' / program), *args],
+                              env=dict(os.environ, PYTHONPATH=str(package / 'usr/lib/python3/dist-packages')),
+                              timeout=10, capture_output=True, check=True, text=True)
+
+    override = directory / 'jail.d/operator.local'
+    enabled = f'[{MALFORMED}]\nenabled = true\nignoreip = 127.0.0.0/8 ::1 192.0.2.5\n'
+    override.write_text(enabled)
+    with pytest.raises(ValueError, match='Unverified'):
+        JournalPolicy.check_effective(command, directory, RULES, action)
+    verified = [replace(rule, verified=True) for rule in RULES]
+    JournalPolicy.check_effective(command, directory, verified, action)
+    override.write_text(enabled + 'logpath = /unused\n')
+    with pytest.raises(ValueError, match='logpath'):
+        JournalPolicy.check_effective(command, directory, verified, action)
+    for setting in ('maxretry = 12', 'journalmatch = _SYSTEMD_UNIT=other.service', 'usedns = yes'):
+        override.write_text(enabled + setting + '\n')
+        with pytest.raises(ValueError, match='Conflicting'):
+            JournalPolicy.check_effective(command, directory, verified, action)
+    override.write_text(enabled)
+    (directory / 'action.d/bmcyber.local').write_text('[Definition]\nactionunban = /bin/true\n')
+    with pytest.raises(ValueError, match='Conflicting'):
+        JournalPolicy.check_effective(command, directory, verified, action)

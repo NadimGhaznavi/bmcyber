@@ -2,6 +2,8 @@
 
 [Scenario index](README.md) · [Operator instructions](../../pages/installation.md#gateway)
 
+See [application registration](applications.md) for the extension to enabled routes.
+
 ## Use case
 
 The operator approved a separate 192.168.0.10 address and TLS on TCP 9443

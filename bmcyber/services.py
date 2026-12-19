@@ -22,7 +22,7 @@ def main(argv=None):
         control.load_installed_units()
         if args.action in (ServiceAction.START, ServiceAction.RESTART):
             Configuration.load()
-            control.jails.check()
+            control.check_installed()
         if args.action in (ServiceAction.STOP, ServiceAction.RESTART):
             control.stop()
         if args.action in (ServiceAction.START, ServiceAction.RESTART):

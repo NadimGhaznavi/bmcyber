@@ -8,9 +8,9 @@ translation_key: bmcyber-installation
 
 BMCyber runs a root systemd service and a local Fail2ban action client on each
 host. The [optional gateway](#gateway) adds HTTPS and a floating service
-address. Two initially disabled MyCount jails use native systemd journal
-detection. See [MyCount integration]({{ site.baseurl }}{% link pages/mycount-integration.md %})
-for their policies and activation checks.
+address. [Application registrations]({{ site.baseurl }}{% link pages/applications.md %})
+supply routes and journal rules. See [MyCount integration]({{ site.baseurl }}{% link pages/mycount-integration.md %})
+for the first registration and its activation limits.
 
 ## Prerequisites
 
@@ -45,7 +45,7 @@ on wintermute's installed versions before deployment.
 **The gateway is opt-in.** With no `/etc/bmcyber/gateway-name` on a new
 or core-only installation, the existing service continues alone. After
 gateway adoption, a missing name or invalid certificate blocks an upgrade.
-The lab profile has zero application routes. It leaves Apache, Java,
+The shipped lab profile has zero enabled routes. It leaves Apache, Java,
 Galera's `LAB_DB` address at `192.168.0.50` and the system Keepalived
 configuration alone.
 
@@ -72,8 +72,9 @@ configuration alone.
    permitted bindings, configuration and key file labels, the local probe
    and any access for the intended test client to the VIP. The installer
    makes no SELinux, firewalld, sysctl, DNS or router changes.
-4. Choose one DNS name covered by a server certificate trusted by all
-   three hosts. Deliver the externally issued leaf, intermediates and
+4. Choose a gateway DNS name and a server certificate trusted by all
+   three hosts covering that name and every enabled application hostname.
+   Deliver the externally issued leaf, intermediates and
    matching unencrypted private key as one root-owned PEM at
    `/etc/bmcyber/credentials/gateway/value` (private directories 0700,
    file 0600). Keep the issuer's private material outside the checkout.
@@ -112,8 +113,8 @@ name=$(cat /etc/bmcyber/gateway-name)
 curl -q --noproxy "$name" --resolve "$name:9443:127.0.0.1" -sS -o /dev/null -w '%{http_code}\n' "https://$name:9443/ready"
 ```
 
-Expect local HTTP 204, a single owner of `192.168.0.10/32` and zero
-BMCyber jails enabled. From an independent trusted client substitute the
+For the shipped profile expect local HTTP 204, a single owner of
+`192.168.0.10/32` and zero BMCyber jails enabled. From an independent trusted client substitute the
 chosen DNS name for `$name` and use `--resolve "$name:9443:192.168.0.10"`
 with the same curl command. Expect HTTP 403 for every path, including
 `/ready`. An unknown TLS name should fail the handshake. Keep router
@@ -131,8 +132,12 @@ establish cluster-wide exclusivity.
 
 ## Install, upgrade and uninstall
 
-These are operator commands; development and tests do not execute a host
-installation automatically.
+Review the [application contract]({{ site.baseurl }}{% link pages/applications.md %}#validate-apply-and-remove)
+first. Older installations with the combined MyCount jail file require
+separate retirement before adopting this layout.
+
+These commands are for operators. Development and tests leave the host
+installation unchanged.
 
 ```sh
 sudo scripts/install.sh --check
@@ -143,8 +148,9 @@ sudo scripts/uninstall.sh --check
 sudo scripts/uninstall.sh
 ```
 
-All three scripts support `--help`. `--check` validates without changing
-files, accounts, services, virtual environments or rules; it verifies host
+All three scripts support `--help`. `--check` validates Fail2ban candidates
+in a private temporary directory. It leaves installed files, accounts,
+services, virtual environments and rules unchanged. It verifies host
 Python `venv`/`ensurepip` support, dependency declarations, existing venv integrity
 and Fail2ban journal access without running pip. nftables preflight
 still needs firewall inspection/check privileges. Invalid configuration or
@@ -158,8 +164,8 @@ Installation copies application-owned source and `requirements.txt` into
 `/opt/prod/bmcyber`, creates or reuses the owned `.venv`, installs the
 declared Python requirements, verifies the deployed service and client imports,
 then creates the `bmcyber` system group when absent, writes only the named
-unit, action, MyCount filter and jail files, and starts BMCyber before loading
-the two owned jails. Both jails are disabled on a fresh installation.
+units, shared action and generated filter and jail files, and starts BMCyber
+before loading its registered jails. All managed jails default to disabled.
 The systemd service, Fail2ban client (including its health probe) and service-control launcher
 use `/opt/prod/bmcyber/.venv/bin/python`, not system Python.
 The service runs as **root**, not a dedicated account. No `bmcyber` user is
@@ -171,18 +177,18 @@ are rejected.
 
 The installer refuses to overwrite unowned resources or virtual environments.
 Upgrade and reinstall reuse the owned `.venv`, synchronize pinned dependencies
-from the deployed `requirements.txt`, and preserve production JSON, operator
-data and the current MyCount jail configuration. The installed environment is recorded as
+from the deployed `requirements.txt`, and preserve the base policy JSON,
+operator data and Fail2ban overrides. The installed environment is recorded as
 owned in `.installation-manifest.json`. `.deployment-version` advances only
 after dependency installation, deployed Python validation, service startup
 and a successful native IPC health probe. A failed deployment reports failure; file copying
 is not a transactional rollback. Inspect or retry the checkout after failure.
 
-Uninstall removes the owned unit, action, MyCount filter/jail and source payload,
+Uninstall removes the owned units, action, generated filters, jails and source payload,
 installer-owned `.venv` and nftables table. It never deletes an unowned
 virtual environment. It preserves unrelated firewall tables and Fail2ban jails,
-production JSON, user data and the saved MyCount jail settings under
-`conf/mycount-jails.local`. It retains the system group and its memberships.
+base policy JSON, user data and operator-owned `.local` overrides. It retains
+the system group and its memberships.
 Uninstall needs the native client when Fail2ban is running, but does not require
 journal bindings or a working BMCyber venv.
 An ownership manifest accounts for retained files and permits repeat uninstall
@@ -206,8 +212,8 @@ and remain fixed if later defaults change. Restart after editing.
 
 Policy selects whole seconds from the base plus a random additional duration.
 Keep the native jail's `bantime` at or below the service's minimum block
-duration. If reducing `base_hours`, adjust the jail's ticket interval too,
-so Fail2ban can detect fresh abuse when the kernel block expires. This native
+duration. The generated interval is 20 hours. Keep the minimum block
+at least that long when enabling journal protection. This native
 interval does not remove enforcement entries.
 
 Validate configuration and operate the integration in an explicit order:
@@ -221,8 +227,8 @@ sudo scripts/services stop
 
 Start brings up BMCyber first, then starts Fail2ban. The installer and service
 commands immediately run `fail2ban-client ping` and wait up to 10 seconds for
-a successful response before reloading the two MyCount jails. A timeout skips
-both reloads and leaves the last successful deployment version unchanged.
+a successful response before reloading the installed jails. A timeout skips
+jail reloads and leaves the last successful deployment version unchanged.
 If this happens, check `systemctl status fail2ban.service` and
 `fail2ban-client ping` before retrying.
 

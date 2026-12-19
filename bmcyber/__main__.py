@@ -12,6 +12,7 @@ import zmq
 from bmcyber.activity.BlockAddress import BlockAddress
 from bmcyber.constants.DText import DText
 from bmcyber.constants.DZMQ import DZMQ
+from bmcyber.interface import Applications
 from bmcyber.interface.Configuration import Configuration
 from bmcyber.interface.IPCEndpoint import IPCEndpoint
 from bmcyber.interface.Localizer import Localizer
@@ -32,6 +33,7 @@ def main(argv=None):
     try:
         configuration = Configuration.load(args.config)
         if args.check_config:
+            Applications.load(Path(__file__).resolve().parents[1])
             print(localizer.text(DText.CHECKED, locale=language))
             return 0
         if os.geteuid() != 0:
