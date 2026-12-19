@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-19 @ 15:11
+
 ### Summary
 
 BMCyber now waits for Fail2ban to answer before reloading its MyCount jails,
