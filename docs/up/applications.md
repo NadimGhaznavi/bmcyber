@@ -135,3 +135,16 @@ The [installation tests](../../tests/test_installation.py) exercise the
 Islands record, refusal cases, failures, retry and the subsequent upgrade.
 A separate disposable check used the tagged 0.4.3 payload with Fail2ban
 1.1.0 native parsing and simulated service control. Live hosts were untouched.
+
+## Installation feedback
+
+After the Islands upgrade displayed pip output and the client help screen,
+the operator requested one confirmation on success and diagnostics on failure.
+The [installer](../../bmcyber/interface/Installation.py) captures both streams
+from its Python commands. The [CLI](../../scripts/install.py) prints the
+confirmation only after activation and health checks succeed. A failed
+command or timeout reports the available output on standard error.
+
+On the working tree based on 0.4.6, the [installation tests](../../tests/test_installation.py)
+verified one output line and empty standard error for each offline install
+and upgrade, plus both diagnostic streams for a failed check and a timeout.

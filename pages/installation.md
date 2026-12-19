@@ -148,6 +148,10 @@ sudo scripts/uninstall.sh --check
 sudo scripts/uninstall.sh
 ```
 
+Successful installs and upgrades print one line with the action, version
+and installation directory. If a command fails, the installer reports the
+command and its captured output on standard error and exits unsuccessfully.
+
 All three scripts support `--help`. `--check` validates Fail2ban candidates
 in a private temporary directory. It leaves installed files, accounts,
 services, virtual environments and rules unchanged. It verifies host
