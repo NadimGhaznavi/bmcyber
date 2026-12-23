@@ -5,6 +5,9 @@ description: Implement host-local timed IPv4 and IPv6 bans with nftables. Use fo
 
 # Timed host IP bans
 
+Apply [our Unified Process](references/usdp.md).
+Check the [conditions](references/usdp/requirements.md#conditions) that must hold for an address during a ban and after expiry.
+
 Read `references/specification.md` and `references/engineering-contract.md`. Implement only the small nftables subset in this contract; use the installed `nft` tool rather than rebuilding its interface.
 
 - Own one application-named `inet` table, two address sets with `flags timeout`, and an input chain that drops matching source addresses. Preserve all other firewall state.

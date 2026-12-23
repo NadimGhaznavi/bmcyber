@@ -12,10 +12,8 @@ class Endpoint:
 class Route:
     application: str
     hostname: str
-    backends: tuple[str, ...]
-    health_check: str
-    client_ip_header: str
-    endpoints: tuple[Endpoint, ...] = ()
+    node_port: int
+    public: bool = False
 
 
 @dataclass(frozen=True)

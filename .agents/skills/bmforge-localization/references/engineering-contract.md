@@ -49,12 +49,25 @@ permission to commit, push, release or deploy.
 
 A health check reports actual application state; it is not a mandate to build a self-healing system. Follow [Application Health Checks]({{ site.baseurl }}{% link pages/health-checks.md %}): one existing interface, no monitoring background workers, and no direct CMDB-to-MariaDB probe. Security at exposed boundaries is mandatory where applicable, but redundant internal validation is not security.
 
-Every new project must also satisfy the [Installation Lifecycle contract]({{ site.baseurl }}{% link pages/component-installation.md %}): install, upgrade and uninstall must work for the application's actual distribution topology. Apply the [credentials contract]({{ site.baseurl }}{% link pages/component-credentials.md %}) from bootstrap. Plain uninstall removes owned state and retains credentials. Confirmed decommission revokes owned credentials last. A successful native install leaves a readable version/ownership record under its application-owned `/opt/prod` directory. Bootstrapped deployment stubs are **not proof** that the app can be installed.
+Complete the lifecycle for each supported distribution before release.
+Use [Installation]({{ site.baseurl }}{% link pages/component-installation.md %})
+for native install, upgrade and uninstall. Record the last successfully
+installed version and ownership under the native application's `BASE_DIR`.
+Use [Containerization]({{ site.baseurl }}{% link pages/component-containerization.md %})
+for image publication and separate resource provisioning and deprovisioning.
+The orchestrator owns workload rollout. Both distributions use the
+[credentials contract]({{ site.baseurl }}{% link pages/component-credentials.md %}).
+Ordinary removal retains credentials. Confirmed decommission revokes
+owned credentials last. Test the actual lifecycle before claiming readiness.
 
 ## Review one scenario at a time
 
-Apply [Unified Process Documentation]({{ site.baseurl }}{% link pages/component-up-docs.md %})
-from bootstrap. Keep the affected use case, analysis, design, project links
+Use our Unified Process from the first conversation. Each skill carries
+the orientation in `references/usdp.md` and linked topics in `references/usdp/`.
+Trace the decision under discussion through the project's own artifacts.
+Use the local
+`bmforge-up-docs` skill for the project review when selected.
+Keep the affected use case, analysis, design, project links
 and test evidence current in the same authorized iteration. Show the architect
 where observed behaviour differs from the agreed outcome. Treat inferred
 requirements as proposals until the architect confirms them.

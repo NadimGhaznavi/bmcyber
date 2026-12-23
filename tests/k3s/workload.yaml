@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: smoke
+spec:
+  selector:
+    matchLabels:
+      app: bmcyber-smoke
+  template:
+    metadata:
+      labels:
+        app: bmcyber-smoke
+    spec:
+      automountServiceAccountToken: false
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [paris, kermit, islands]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: smoke
+          image: docker.io/library/python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+          command: ["python", "-IB", "/app/server.py"]
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+              port: 8443
+              path: /
+          volumeMounts:
+            - {name: app, mountPath: /app, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+      volumes:
+        - name: app
+          configMap:
+            name: smoke-server
+        - name: tls
+          secret:
+            secretName: smoke-tls
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: smoke
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector:
+    app: bmcyber-smoke
+  ports:
+    - name: https
+      port: 443
+      targetPort: 8443
+      nodePort: 30443

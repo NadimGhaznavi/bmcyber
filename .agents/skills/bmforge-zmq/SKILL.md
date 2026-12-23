@@ -5,6 +5,9 @@ description: Implement application-owned ZeroMQ REQ/REP clients and servers usin
 
 # ZeroMQ REQ/REP
 
+Apply [our Unified Process](references/usdp.md).
+Use the [interface contract](references/usdp/design.md#interface) to distinguish an explicit refusal from a missing reply.
+
 Read `references/specification.md`, `references/engineering-contract.md` and `references/health-checks.md`. The runtime import whitelist and transport semantics are binding.
 
 - Inspect pinned `references/source/bmgeoip/bmgeoip/zmq/` transport examples without copying GeoIP message handling.

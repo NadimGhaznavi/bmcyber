@@ -5,6 +5,8 @@ from typing import Final
 class DGateway:
     VIP: Final[str] = '192.168.0.10'
     PORT: Final[int] = 9443
+    INTERNAL_NETWORK: Final = '192.168.0.0/24'
+    CA_FILE: Final = '/etc/bmcyber/backend-ca.pem'
     READY_PATH: Final[str] = '/ready'
     VRID: Final[int] = 87
     # Interface, primary IPv4 address, VRRP priority.
