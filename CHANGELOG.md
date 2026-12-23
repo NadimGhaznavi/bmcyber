@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-23 @ 06:22
+
 ### Summary
 
 The K3s smoke test now prefers a ready local pod for node-originated checks.
