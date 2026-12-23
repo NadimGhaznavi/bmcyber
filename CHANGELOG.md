@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23 @ 05:15
+
 ### Summary
 
 Codex now tracks BMCyber tasks in DevLog, including reviews and maintenance.
