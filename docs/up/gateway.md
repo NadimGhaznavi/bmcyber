@@ -59,6 +59,9 @@ Connections, Fail2ban counters and kernel ban entries remain node-local.
 
 ## Acceptance
 
+Use the [issue 3 run record](gateway-acceptance.md) for internal DNS,
+Service isolation, withdrawal, takeover and retirement on the real cluster.
+
 See the [release review](magnolia.md) and [failover criteria](components/keepalived.md).
 Run [the live gateway test](../../tests/live_gateway.py) as root only in
 a disposable disconnected Linux VM with only loopback up. Provide iproute2,

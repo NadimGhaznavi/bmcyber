@@ -2,11 +2,11 @@ from typing import Final
 
 
 class DBMCyber:
-    VERSION: Final[str] = "0.5.0"
+    VERSION: Final[str] = "0.5.1"
     CMDB_TYPE: Final[str] = "application"
     CMDB_SUBTYPE: Final[str] = "Application"
     CMDB_SUPPLIER: Final[str] = "Nadim-Daniel"
-    CMDB_CODENAME: Final[str] = "Magnolia"
+    CMDB_CODENAME: Final[str] = "Narcissus"
     CMDB_COMPONENTS = (("Configuration", "conf"),)
     CMDB_DATABASES = ()
     # Declare every owned listener; runtime defaults must use these bindings.

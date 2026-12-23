@@ -26,7 +26,10 @@ def test_lab_smoke_registration_is_internal_and_matches_workload(tmp_path):
     route, = Applications.load(tmp_path).routes
     assert not route.public
     assert route.hostname == 'smoke.lab.osoyalce.com'
-    assert f'nodePort: {route.node_port}\n' in (lab / 'workload.yaml').read_text()
+    service = (lab / 'workload.yaml').read_text().split('kind: Service\n', 1)[1]
+    assert f'nodePort: {route.node_port}\n' in service
+    assert 'externalTrafficPolicy: Local\n' in service
+    assert 'trafficDistribution: PreferSameNode\n' in service
 
 
 def test_legacy_mycount_cannot_be_published(tmp_path):
