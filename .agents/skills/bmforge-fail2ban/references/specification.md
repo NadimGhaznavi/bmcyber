@@ -83,7 +83,13 @@ The native jail's `bantime` is a ticket/suppression interval, **not** the kernel
 
 For **countable** events, create separate named filters/jails with identical journal matching but distinct fixed event identifiers. A disposable test may use `bad_request` (3 events in 60 seconds) and `auth_failure` (5 events in 300 seconds), each with its own `failregex`, `findtime`, and `maxretry`. Those are **test-only thresholds**, not recommended production settings. Fail2ban aggregates matches from all producing workers for the same trusted client address. The application must not maintain another counter or retry state. Confirm unrelated event names do not increment the other jail. When one IP independently crosses both thresholds, both jails may invoke the same ban-only action. Such repeated requests are permissible; do not add application cross-jail deduplication, source claims, or ban lifecycle tracking.
 
-## Clean configuration ownership (no legacy migration)
+## Clean configuration ownership (no automatic legacy migration)
+
+For [BMCyber registrations]({{ site.baseurl }}{% link pages/component-bmcyber.md %}),
+BMCyber generates the filter and disabled jail for each declared rule.
+The producing application supplies the unit and event semantics. Confirm
+that the enforcing host sees both the local unit's journal and the original
+source packets before approving a jail. Gateway routing alone proves neither.
 
 New implementations ship only the **current** native arrangement. The consuming project's installer owns the explicitly declared `filter.d/<name>.conf`, `jail.d/<name>.conf`, and `action.d/<name>.conf` defaults. Operator-owned `*.local` overrides are separate and must not be overwritten. Native Fail2ban configuration layering supplies the effective settings; do not build a Python file merger, `configparser`-based translator or a legacy ownership-record compatibility engine.
 

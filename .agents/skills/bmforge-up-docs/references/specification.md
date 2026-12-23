@@ -5,7 +5,7 @@ locale: en-US
 language_name: English
 translation_key: bmforge-component-up-docs
 component_id: "bmforge.up-docs"
-spec_version: "0.1.0"
+spec_version: "0.7.0"
 spec_status: "draft"
 ---
 
@@ -18,18 +18,43 @@ and see which decisions are still open.
 its Markdown and editable diagrams. The skill supplies a convention, starter
 pages and a worked example. All are available offline.
 
+## USDP for agents
+
+The human architect and the agent use the project's own artifacts to
+reason together. A request can start anywhere, from a new goal to a
+line of code. A trace shows how a change there could affect another
+decision. An agent should be able to explain the relationship while
+the choice is still open.
+
+Generated `AGENTS.md` introduces this way of working. Each project skill
+links to the local orientation at `references/usdp.md`. Short explanations
+and original illustrations in `references/usdp/` connect the models with
+one another and show how work overlaps during an iteration. The same ideas
+are available in prose. The guide and its editable diagrams stay inside
+the pin.
+
+Use the guide in the selected pin. It works in an application with a
+single optional skill, without a documentation scaffold or source checkout.
+An update to shared guidance reaches a project through deliberate pin
+adoption. Keep application decisions and observations in the project.
+
 ## One scenario per review
 
-Choose a goal or risk for the iteration. Cover the relevant parts of the
-following views together. The headings are navigation within a scenario.
-They do not impose separate approval stages.
+Choose a goal or risk for the iteration. The Unified Software Development
+Process (USDP) describes the work by role. A role can pass between a human
+and an agent without changing the required outcome. The project decides
+who has authority to approve intent, accept risk or authorize an operation.
+Hand over the scenario ID, decision source, evidence and next open question.
+Cover the relevant parts of the following views together. The headings
+help the reader navigate a scenario without adding approval stages.
 
 | View | What the reviewer needs | Where to go next |
 | --- | --- | --- |
 | Use case | A stable ID, actor, boundary, trigger, success outcome and important alternate or failure flow. Cite the decision or mark the goal proposed or inferred. | The responsibilities that realize this outcome. |
 | Analysis | Domain concepts, rules, participants and their collaboration, independent of implementation technology. | The design decisions that assign those responsibilities. |
 | Design | Activities, interfaces, entities, state ownership, interactions and failure semantics. Explain consequential choices with an editable UML sequence or class diagram. | The actual program, configuration or deployment files. |
-| Artifacts | Relative links to the owning files, with stable symbols where useful. Mark missing work explicitly. | The checks for each outcome. |
+| Implementation | Relative links to the owning files, with stable symbols where useful. Mark missing work explicitly. | Where those artifacts run or are installed. |
+| Deployment | The versioned artifact, its destination, configuration source and evidence of the active version. Distinguish planned and observed state. | The checks for each outcome in that environment. |
 | Acceptance | Inputs, expected observations, tests or procedures and the actual result against a named revision or working tree. | The use case and remaining discrepancies. |
 
 Use a short section or shared page for common behaviour. Several use cases
@@ -37,6 +62,40 @@ can rely on one component. A small fix may need only a corrected link and
 a test result. Avoid a page per class, line-number dependencies or a second
 copy of the source. Keep each diagram scoped to the decision under review.
 Retain a readable text account so reviewing a scenario needs no renderer.
+Group implementation and deployment links under **Artifacts**. For a large
+system, use a subsystem index and the project's namespaces to drill down.
+Show an external library at its interface unless an internal decision or
+risk matters to the scenario.
+
+## Editable diagrams
+
+Use one BMUml view object per Markdown fence marked `json bmuml`. Keep the
+title, participants and messages or flows together. Give each occurrence a
+unique ID within its view. Describe the outcome in prose and give distinct
+paths their own names. The scenario starter shows acceptance and refusal.
+The guide also uses an activity to trace a rule to evidence.
+
+Use `alt` for different outcomes of a single request and `loop` for a
+repeated exchange. Keep messages in display order. Each operand names
+its `guard` without brackets and lists consecutive `messageIds`. Leave
+one-time work outside the loop. Check each guard through keyboard selection.
+
+Python applications include `bmuml==1.2.0` from PyPI in their own
+`requirements.txt`. Install with `python -m pip install -r requirements.txt`
+in the application environment. For a local HTML view use the package paths.
+
+```python
+import bmuml
+
+stylesheet = bmuml.STYLESHEET.as_uri()
+scripts = [path.as_uri() for path in bmuml.SCRIPTS]
+```
+
+Load the stylesheet and all scripts in the supplied order before calling
+`bmuml.render(host, view)` with an empty, visible host and the parsed JSON.
+A web application can serve the packaged files through its own static routes.
+Report unsupported notation and rendering defects to BMUml with the smallest
+reproducing view. The pin supplies source and prose for offline readers.
 
 ## Where the documentation lives
 
@@ -98,15 +157,73 @@ and the gap to report. Label planned tests, executed tests and verified
 deployments separately. Never copy credentials or private production
 evidence into a scenario.
 
+## Test from the use case
+
+The test designer states the input, initial state, expected outcome and
+what must stay unchanged. Derive these from the actor's goal and the
+exception flow. An existing test may encode the very defect under review.
+Choose a procedure that can distinguish the outcomes. Link the executable
+test and fixtures when automated. One procedure can serve several cases.
+
+The tester records what happened, on which revision and in which environment.
+Keep the expectation independent of the run. A skipped or unavailable check
+leaves an open question. When tests overlap, identify the distinct outcome
+or risk each protects before proposing consolidation. Retire a case only
+when its obligation is removed by decision or demonstrably covered elsewhere.
+
+## Release review
+
+Review the candidate against the previous release or the initial approved
+scope. Use the project's existing review record or link a short note from
+the affected scenarios. Keep the record with the project.
+
+Require the full release checkpoint from `bmforge-checkpoint`
+for the same candidate. Reuse its findings, repairs and rerun results.
+An optional iteration checkpoint cannot satisfy this requirement. If the
+checkpoint is missing or blocked, report the gap and withhold readiness.
+In an attached project obtain permission before adding any missing skill.
+
+1. Start from the release goals and follow each changed outcome to its test.
+   Walk the change set back through implementation, deployment inputs and
+   shared components. Include removed paths and changes to tests themselves.
+   Identify other scenarios that use the same rule or artifact.
+2. Reconcile each affected view. Update stale links and decisions. Group
+   unchanged views with a reason. Flag unexplained code, missing coverage
+   and competing implementations of a shared rule for review. Record
+   which evidence is current, contradicted or still unknown.
+3. Compare observed results to the original expectations. Route a gap to
+   the responsible role for clarification, a design or implementation fix,
+   or a test correction. Recheck after a change. Identify any unresolved
+   risk, the decision required and who may accept it. Never claim readiness
+   from an incomplete review.
+4. Separate the candidate, the published revision and each deployment.
+   After authorized deployment, compare the intended target with the
+   observed version and configuration identity. Link operational evidence
+   such as a CMDB record where available. A rehearsal proves only the
+   environment exercised. Feed discrepancies back to the same scenario.
+
+For a small change a single row can capture the goal, revision, affected
+views, expected and actual observations, and disposition. Avoid copying
+unchanged pages into a release report.
+
 ## Approved runtime modules
 
-None. This is a documentation standard. No runtime marker, Sphinx build,
-database, renderer, site, validator or application package is required.
-The lock records skill provenance. Runtime components retain their own
-[specification markers]({{ site.baseurl }}{% link pages/specification-lifecycle.md %}).
+The Python application owns `bmuml==1.2.0` and its bundled browser assets.
+Reading a skill or editing Markdown needs no application runtime. Keep the
+skill revision in the lock and the package version in application requirements.
 
 ## Acceptance checks
 
+- Follow the workflow and glossary links in every delivered skill. Check
+  the guide after attaching a single optional skill and disconnecting the
+  source. Local verification must detect edits to that copy.
+- Render the shared guide, worked example and starter with the PyPI package.
+  Check message order and guards by keyboard. Check
+  that the diagrams agree with the named paths and that a reader without
+  a viewer can recover the decision and the exception from the prose.
+- Give a reviewer a new scenario using only the project and its pin.
+  Recover the agreed outcome, explain a design consequence and identify
+  the observation still needed. Check that the example stays fictional.
 - Bootstrap with and without optional components. Confirm the index, selected
   pages, correct versions and resolvable links. Check new selections separately.
 - Attach to an existing project. Verify that only explicit documentation
@@ -117,14 +234,15 @@ The lock records skill provenance. Runtime components retain their own
 - For a real iteration, follow one success and one exception to the evidence
   and trace a changed artifact back to intent. Report missing links or gaps.
   A passing installation test cannot validate an application's specification.
+- Review a shared artifact change. Identify all affected scenarios, explain
+  unchanged views and trace a failed or unavailable check to a decision.
+  Confirm that a successful rehearsal leaves live deployment unverified.
+- Review a candidate with only an iteration checkpoint or a pass from an
+  earlier commit. Keep release readiness open until the full review and
+  required checks cover the actual candidate.
 
 ## Method
 
-BMForge tailors the [Academy Unified Process field guide](https://github.com/NadimGhaznavi/academy/blob/dev/references/unified-process/field-guide.md)
-and its [OpenUP references](https://github.com/NadimGhaznavi/academy/tree/dev/references/unified-process)
-to the [BMForge classification]({{ site.baseurl }}{% link pages/classification.md %}).
-The file layout and starter format are BMForge conventions.
-
----
-
-[Use BMForge with Codex]({{ site.baseurl }}{% link pages/codex-skills.md %}) · [Component catalogue]({{ site.baseurl }}{% link pages/technical-reference.md %})
+BMForge adapts USDP for collaboration between an architect and agents.
+The [local guide](#usdp-for-agents) illustrates that collaboration. The file
+layout, class responsibilities and starter format are BMForge conventions.

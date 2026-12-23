@@ -1,7 +1,14 @@
 # BMCyber scenarios
 
-- [UC-GATEWAY · Operate an HTTPS gateway with no applications](gateway.md)
+- [VIP failover](components/keepalived.md), [test plan](components/testing.md) and [iteration review](components/checkpoint.md) cover the K3s gateway.
+
+- [Containerized application boundary](components/containerization.md) describes what K3s provides to the native gateway.
+
+- [UC-DL · Track project work through DevLog](components/dl.md)
+  covers automatic time tracking for BMCyber maintenance.
+
+- [UC-GATEWAY · Balance K3s connections through a floating VIP](gateway.md)
   covers the three lab nodes, local service checks and address failover.
-  Verified in isolation. Live gateway rollout remains with the operator.
+  See the [Magnolia review](magnolia.md) for verification scope.
 - [UC-APPLICATIONS · Register an application for shared services](applications.md)
-  covers the JSON handoff, public endpoint allowlists and native journal policies.
+  covers the JSON handoff, NodePort exposure and native journal policies.

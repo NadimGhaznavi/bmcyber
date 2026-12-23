@@ -11,6 +11,21 @@ services and applies the normal update. A bad declaration or native
 candidate must fail before shutdown. Removing the final registration
 must leave a working core and a deny-by-default gateway if installed.
 
+## K3s routing
+
+The owner replaced bare-metal routing with K3s TLS passthrough.
+[Version 2 validation](../../bmcyber/interface/Applications.py) checks a
+unique application hostname and dedicated NodePort. [HAProxy](../../bmcyber/interface/HAProxy.py)
+balances connections and verifies the TLS service on each node. The
+[application contract](../../pages/applications.md) defines who enforces
+HTTP policy. See the [Magnolia review](magnolia.md) for evidence.
+
+## Historical version 1 design and checks
+
+The following records describe earlier releases. HTTP forwarding and
+gateway-enforced endpoint allowlists are retired. Enabled legacy routes
+now block upgrades. The journal contract is unchanged.
+
 ## Analysis
 
 Applications define the HTTP destinations, health behavior, trusted

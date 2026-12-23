@@ -49,35 +49,35 @@ def backend(value):
     return f'{host}:{port}'
 
 
-def endpoint_error(key, **values):
+def registration_error(key, **values):
     localizer, locale = command_text()
     return ValueError(localizer.text(key, locale=locale, **values))
 
 
 def endpoints_for(items, health_check):
     if not isinstance(items, list):
-        raise endpoint_error(DText.ENDPOINT_LIST)
+        raise registration_error(DText.ENDPOINT_LIST)
     endpoints = []
     seen = set()
     for index, item in enumerate(items):
         fields(item, {A.METHOD, A.PATH})
         method, path = item[A.METHOD], item[A.PATH]
         if method not in A.PUBLIC_METHODS:
-            raise endpoint_error(DText.ENDPOINT_METHOD, index=index, methods=', '.join(A.PUBLIC_METHODS))
+            raise registration_error(DText.ENDPOINT_METHOD, index=index, methods=', '.join(A.PUBLIC_METHODS))
         if (not isinstance(path, str) or not re.fullmatch(A.HTTP_PATH, path)
                 or '//' in path or any(part in ('.', '..') for part in path.split('/'))):
-            raise endpoint_error(DText.ENDPOINT_PATH, index=index)
+            raise registration_error(DText.ENDPOINT_PATH, index=index)
         if path in (G.READY_PATH, health_check):
-            raise endpoint_error(DText.ENDPOINT_RESERVED, path=path)
+            raise registration_error(DText.ENDPOINT_RESERVED, path=path)
         endpoint = Endpoint(method, path)
         if endpoint in seen:
-            raise endpoint_error(DText.ENDPOINT_DUPLICATE, method=method, path=path)
+            raise registration_error(DText.ENDPOINT_DUPLICATE, method=method, path=path)
         seen.add(endpoint)
         endpoints.append(endpoint)
     return tuple(endpoints)
 
 
-def route_for(app, data):
+def legacy_hostname(data):
     fields(data, {A.ENABLED, A.HOSTNAME, A.BACKENDS, A.HEALTH}, (A.HEADER, A.ENDPOINTS))
     if type(data[A.ENABLED]) is not bool or not isinstance(data[A.HOSTNAME], str):
         raise ValueError('expected boolean enabled and DNS hostname')
@@ -87,9 +87,22 @@ def route_for(app, data):
     if len(set(servers)) != len(servers):
         raise ValueError('duplicate backend')
     path = token(data[A.HEALTH], A.HTTP_PATH, A.HEALTH)
-    header = token(data.get(A.HEADER, A.DEFAULT_HEADER), r'X-(?:[A-Za-z0-9]+-)*Client-IP', A.HEADER)
-    endpoints = endpoints_for(data.get(A.ENDPOINTS, []), path)
-    return Route(app, checked_name(data[A.HOSTNAME]), servers, path, header, endpoints)
+    token(data.get(A.HEADER, A.DEFAULT_HEADER), r'X-(?:[A-Za-z0-9]+-)*Client-IP', A.HEADER)
+    endpoints_for(data.get(A.ENDPOINTS, []), path)
+    if data[A.ENABLED]:
+        raise registration_error(DText.LEGACY_ROUTE)
+    return checked_name(data[A.HOSTNAME])
+
+
+def route_for(app, data):
+    fields(data, {A.ENABLED, A.HOSTNAME, A.NODE_PORT}, (A.PUBLIC,))
+    port = data[A.NODE_PORT]
+    public = data.get(A.PUBLIC, False)
+    if (type(port) is not int or not A.NODE_PORT_MIN <= port <= A.NODE_PORT_MAX
+            or type(data[A.ENABLED]) is not bool or type(public) is not bool
+            or not isinstance(data[A.HOSTNAME], str)):
+        raise registration_error(DText.K3S_ROUTE)
+    return Route(app, checked_name(data[A.HOSTNAME]), port, public)
 
 
 def rules_for(app, data):
@@ -114,7 +127,7 @@ def load(root):
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError(f'expected application directory: {directory}')
     routes, rules = [], []
-    hosts, jails, events = set(), set(), set()
+    hosts, ports, jails, events = set(), set(), set(), set()
     for path in sorted(directory.iterdir()):
         if path.name == 'README.md':
             continue
@@ -123,18 +136,26 @@ def load(root):
                 raise ValueError('expected a regular application JSON file')
             data = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_keys)
             fields(data, {A.VERSION, A.APPLICATION}, (A.BALANCING, A.PROTECTION))
-            if type(data[A.VERSION]) is not int or data[A.VERSION] != A.CURRENT:
+            if type(data[A.VERSION]) is not int or data[A.VERSION] not in (A.LEGACY, A.CURRENT):
                 raise ValueError('unsupported application contract version')
             app = token(data[A.APPLICATION], A.IDENTIFIER, A.APPLICATION)
             if path.stem != app or not ({A.BALANCING, A.PROTECTION} & data.keys()):
                 raise ValueError('filename must match application and at least one service is required')
             if A.BALANCING in data:
-                route = route_for(app, data[A.BALANCING])
-                if route.hostname in hosts:
-                    raise ValueError(f'duplicate hostname {route.hostname}')
-                hosts.add(route.hostname)
-                if data[A.BALANCING][A.ENABLED]:
-                    routes.append(route)
+                balancing = data[A.BALANCING]
+                if data[A.VERSION] == A.LEGACY:
+                    hostname = legacy_hostname(balancing)
+                else:
+                    route = route_for(app, balancing)
+                    hostname = route.hostname
+                    if route.node_port in ports:
+                        raise registration_error(DText.SHARED_PORT, port=route.node_port)
+                    ports.add(route.node_port)
+                    if balancing[A.ENABLED]:
+                        routes.append(route)
+                if hostname in hosts:
+                    raise ValueError(f'duplicate hostname {hostname}')
+                hosts.add(hostname)
             if A.PROTECTION in data:
                 for rule in rules_for(app, data[A.PROTECTION]):
                     if rule.jail in jails or (rule.unit, rule.event) in events:

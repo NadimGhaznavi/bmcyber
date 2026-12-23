@@ -2,6 +2,37 @@
 
 ## [Unreleased]
 
+### Summary
+
+Codex now tracks BMCyber tasks in DevLog, including reviews and maintenance.
+The gateway now balances encrypted connections across K3s nodes and keeps
+applications internal unless explicitly published.
+
+### Added
+
+- Route version 2 TLS hostnames to dedicated NodePorts on Paris, Kermit and
+  Islands. Verify backend certificates on health checks. Keep the local
+  readiness certificate separate from application traffic. Supply the
+  public CA bundle at `/etc/bmcyber/backend-ca.pem` before enabling routes.
+- Add an isolated TLS failover exercise and an internal K3s smoke workload
+  to test the path before rec-city-bm is available.
+- Reject enabled version 1 HTTP routes before upgrade. Disable them first,
+  then review whole-service access before enabling a version 2 route.
+
+### Fixed
+
+- Test the CLI timeout independently of Fail2ban's command retries. A
+  failed native action can invoke the CLI again after an uncertain reply.
+
+### Changed
+
+- Pin BMForge Keepalived 0.1.0, testing 0.2.0 and checkpoint 0.1.0 for
+  gateway design, failure testing and iteration review.
+- Pin BMForge containerization 0.7.0 and document how K3s workloads relate
+  to the native gateway.
+- Refresh the BMForge manager and ten existing skills to `07deec181a5d`.
+  Pin `bmforge-dl` 0.4.0 and document how to start, resume and close tasks.
+
 ## [0.4.8] - 2026-12-19 @ 16:31
 
 ### Summary

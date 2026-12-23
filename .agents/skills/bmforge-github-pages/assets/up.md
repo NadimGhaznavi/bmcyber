@@ -16,13 +16,13 @@ The project supplies its content and identity. The site connects guides and prov
 
 ## Design
 
-Use the shared Jekyll theme, a project logo, front matter and base URL aware links. Separate source review from authorized publication.
+The project supplies its title, subtitle, logo and guides. The `bmtheme` single layout renders the masthead, language links and responsive author profile. Apply the site base path once. Separate source review from authorized publication.
 
 **Pinned references only** — [`_config.yml`](../../../.agents/skills/bmforge-github-pages/assets/_config.yml) · [`jekyll-gh-pages.yml`](../../../.agents/skills/bmforge-github-pages/assets/jekyll-gh-pages.yml)
 
 ## Acceptance
 
-Follow the guide and return links, inspect the title and logo, and record live publication checks separately.
+Follow a homepage button to a guide and return. Check for one branded header, readable phone navigation and the correct project path. Where translations exist, follow a language link and return to the localized homepage. Record live publication checks separately.
 
 **Evidence** — Not run. Link tests and record the revision and observed results.
 

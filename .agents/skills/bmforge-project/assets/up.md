@@ -16,7 +16,7 @@ The architect defines the outcome. The developer identifies the activity, interf
 
 ## Design
 
-Separate orchestration from data access. Record the change in the project changelog. Keep releases under operator control.
+Separate orchestration from data access. Record the change in the project changelog. Keep releases under operator control. Check the native scripts, container scripts or both according to the selected distribution.
 
 ## Acceptance
 

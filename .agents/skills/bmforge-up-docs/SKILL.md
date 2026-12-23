@@ -1,47 +1,49 @@
 ---
 name: bmforge-up-docs
-description: Maintain project-owned Unified Process documentation for BMForge. Use for design iterations, application changes, component adoption, reverse engineering, UML review and tracing intent to code and tests.
+description: Apply the Unified Software Development Process (USDP) to a project change, design discussion, incident, test plan or release review. Trace a goal to implementation and deployment, or work back from observed behaviour to intent.
 ---
 
-# Unified Process Documentation
+# Use the process
 
-Start with `docs/up/README.md` and the relevant scenario. Read only the
-linked design, pinned contract and actual files needed for the question.
-Use `references/specification.md` for the full process and
-`references/example.md` for a worked example. The architect owns intent.
+Work with the architect through [our Unified Process](references/usdp.md).
+Use the project's language and its own scenarios in `docs/up/README.md`
+when present. A proposal about a screen, a report of missing data and
+a new use case can all lead to the same design decision.
 
-## Set the scope
+The useful connection is the one that lets the architect reason with you.
+Which actor depends on this behaviour? Who owns the decision? What would
+change if we chose another design? What would we expect to observe?
+Show the relevant trace while discussing the work. A sketch or a pair
+of contrasting examples can resolve a question before any code changes.
 
-- During discussion, propose the scenario and diagram in the conversation.
-  A documentation request authorizes documentation only. Apply the project's
-  authorization rules before changing code, dependencies, pins or deployments.
-- New projects already have editable starters in `docs/up/components/`.
-  For an attached project, first obtain authorization to create documentation.
-  Then run `python3 .agents/bmforge/manage.py docs --project .` from the
-  repository root. It fills missing starters from current local pins.
-  Preserve existing files and use the project's established IDs.
-- For an application goal, copy `assets/scenario.md` to
-  `docs/up/<stable-id>.md`, fill it and add a short linked entry to the index.
-  Reuse the closest scenario for small changes. Link shared component pages
-  where they contribute to the goal. Keep the pinned originals unchanged.
+The architect decides intent. Where the record runs out, distinguish
+**inferred** intent from a decision and observations from expectations.
+Use the [dispatch example](references/example.md) to see how a realization
+and its evidence fit together. Keep the example's assumptions local to it.
 
-## Work one scenario at a time
+Use `references/specification.md` for project conventions and release
+review. Reconcile the mandatory `bmforge-checkpoint` release findings
+with affected scenarios and shared dependencies.
 
-1. **Forward.** State actor, trigger, intended outcome and important alternative.
-   Record the source of intent. Describe responsibilities and collaboration
-   before choosing interfaces, data ownership and failure behaviour. Draw a
-   small editable UML sequence or class diagram for the disputed interaction.
-   During an authorized implementation, follow through to files and checks.
-2. **Backward.** For each changed or existing artifact in scope, find its
-   relative path in `docs/up/` and follow the design and analysis back to a
-   goal. When no trace exists, describe the observed behaviour and mark the
-   proposed goal **inferred**. Never rewrite approved intent to match a bug.
-   Record missing, extra or conflicting behaviour and the decision needed.
-3. **Reconcile.** Update the smallest affected set in both directions. Link
-   actual project files and relevant symbols, configuration and tests. Check
-   links after moves. Mark missing implementation or test coverage explicitly.
-   A copied script, installed pin or diagram cannot establish runtime success.
-4. **Hand back.** Show the use case, diagram or design change, evidence and
-   unresolved differences. Separate tests run from planned checks and live
-   verification. Preserve the project's changelog discipline. Never record
-   secret values, production dumps or private logs.
+## Keep the project model useful
+
+- When the project selects `bmforge-testing`, use its cases, procedures
+  and evaluation directly. Link them from acceptance. Avoid copying
+  expectations or run results into a second record.
+- Discuss proposals read-only until authorized. Documentation permission
+  covers documentation alone. Leave implementation, publication and
+  deployment under the project's own authorization rules.
+- Reuse existing IDs and pages. For a new goal adapt `assets/scenario.md`
+  under `docs/up/<stable-id>.md` and link it from the index. Link component
+  pages where they contribute to the goal. Preserve the pinned originals.
+- Write editable diagrams as BMUml JSON in `json bmuml` fences. Give each
+  view a title. Use `alt` for guarded replies and `loop` for repetition.
+  Explain the outcome in prose for offline readers. Python applications
+  include `bmuml==1.2.0` from PyPI. Follow **Editable diagrams** in the
+  specification for the asset API. Report defects to the library owner.
+- New projects have starters in `docs/up/components/`. For attached projects
+  with this skill, create missing starters only when authorized using
+  `python3 .agents/bmforge/manage.py docs --project .`. Preserve local edits.
+- Check both directions after a change. Surface missing, extra or conflicting
+  behaviour. Never revise approved intent merely to make a test pass.
+  Record a decision before changing it. Keep secrets and private logs out.

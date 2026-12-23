@@ -1,60 +1,47 @@
-# UC-GATEWAY · Operate an HTTPS gateway with no applications
+# UC-GATEWAY · Balance K3s connections through a floating VIP
 
 [Scenario index](README.md) · [Operator instructions](../../pages/installation.md#gateway)
 
-See [application registration](applications.md) for the extension to enabled routes.
-
 ## Use case
 
-The operator approved a separate 192.168.0.10 address and TLS on TCP 9443
-for Paris, Kermit and Islands. A visitor with the configured TLS name can
-complete a handshake. Every public request is denied locally. When the
-owner loses HTTPS readiness, a healthy peer should take over. If no peer
-is ready, the address must be absent. No application, router or existing
-database endpoint changes belong to this iteration.
+The maintainer wants internal clients to exercise the same gateway as
+future public clients before rec-city-bm is running. Use a [temporary
+HTTPS workload](../../tests/k3s/README.md). Leave MyCount unpublished.
 
 ## Analysis
 
-The blocking service checks its own nftables state. Fail2ban runs with
-zero enabled BMCyber jails. HAProxy terminates TLS without a backend.
-Keepalived elects an eligible node independently of the Galera instance.
-The operator owns address reservations, certificate delivery, network
-policy and rollout. A node's health alone cannot prove a single owner.
+[Applications](applications.md) own TLS and HTTP authorization.
+The gateway reads the ClientHello name and checks the peer address.
+A dedicated NodePort per application prevents sharing a public route
+with an internal application behind the same HTTP dispatcher. A pool
+outage must leave unrelated traffic and VIP ownership alone.
 
 ## Design
 
 ```mermaid
 sequenceDiagram
-    participant V as Gateway Keepalived
-    participant H as Local HAProxy
-    participant P as Ready peers
-    participant C as Test client
-    V->>H: HTTPS GET /ready via loopback with verified hostname
-    alt Two successes
-        H-->>V: 204
-        V->>P: Participate in VRRP election
-        C->>H: HTTPS via the floating address on the owner
-        H-->>C: 403 with no backend
-    else Two failures
-        V->>P: Withdraw from election
-        P-->>C: Ready successor serves new TLS connections if available
+    participant C as Client
+    participant V as VIP owner
+    participant S as K3s Service
+    participant K as Local Keepalived
+    K->>V: Loopback HTTPS readiness
+    V-->>K: 204 independent of backend pools
+    C->>V: TLS ClientHello on 192.168.0.10 port 9443
+    alt Registered name and permitted source
+        V->>S: Forward encrypted stream via healthy NodePort
+        S-->>C: Workload certificate via VIP owner
+    else Unknown name or denied source
+        V--xC: Close connection
     end
 ```
 
 All candidates start in BACKUP with initial readiness failed. A recovered
 node stays on standby while the current owner remains healthy. Readiness
 runs under the unprivileged haproxy account. It uses the system trust store
-and the same certificate as the VIP. The separate per-socket transparent
+and a separate loopback certificate. The separate per-socket transparent
 bind permits standby startup without a host-wide nonlocal bind setting.
 VRRP provides no fencing. Loss of peer traffic can cause duplicate owners.
 Connections, Fail2ban counters and kernel ban entries remain node-local.
-
-The operator authorized local implementation against the unmerged BMForge
-0.1.0 drafts. The existing released pins and manager remain unchanged.
-The source pages and SHA-256 digests used for review were
-
-- `pages/component-haproxy.md` — `0337bdbc45fc7731784cb43037bf0e8f64b8a267ff339847aa716febabfec8f4`
-- `pages/component-keepalived.md` — `ff722b1d95fb36c8e3ec21b4e94bae9cdcbb8a2a84d3277a1da319ccbc600af5`
 
 ## Artifacts
 
@@ -72,26 +59,14 @@ The source pages and SHA-256 digests used for review were
 
 ## Acceptance
 
-The local working tree based on 0.4.2 passed the
-[configuration](../../tests/test_gateway.py),
-[lifecycle](../../tests/test_installation.py) and
-[service](../../tests/test_services.py) tests. The
-[isolated firewall test](../../tests/live_firewall.py) verified blocking,
-expiry and explicit removal for IPv4 and IPv6.
-
+See the [release review](magnolia.md) and [failover criteria](components/keepalived.md).
 Run [the live gateway test](../../tests/live_gateway.py) as root only in
 a disposable disconnected Linux VM with only loopback up. Provide iproute2,
 util-linux, Python 3, HAProxy, Keepalived, curl, OpenSSL and an unprivileged
-haproxy account. Deliver a temporary, VM-trusted PEM for `gateway.test` to
-the documented credential path. Never reuse this key for deployment.
+haproxy account. Deliver a temporary VM-trusted PEM for `gateway.test` to
+the documented credential path and a separate trusted `smoke.test`
+certificate and key at `/tls/tls.crt` and `/tls/tls.key`. Include the test
+CA in `/etc/bmcyber/backend-ca.pem` and the curl trust bundle. Never reuse test keys.
 Run `python3 -B tests/live_gateway.py --disposable-vm` from the checkout.
-The test builds a client bridge and three network namespaces inside the VM.
-
-In QEMU with HAProxy 3.0.11 and Keepalived 2.3.3 the client observed
-Paris, then Kermit, then Islands. Address takeover after each active
-proxy stopped took about 5.8 and 5.3 seconds respectively. TLS verification,
-unknown SNI rejection, denial of public requests including /ready and
-direct-node isolation passed for every owner. Paris recovery left Kermit
-in control. The last failure withdrew the VIP. The test used native
-processes, independent of systemd. Target Fedora policy, live address
-movement, physical network partitions and actual reboots remain untested.
+The test builds a client bridge and three network namespaces inside the VM
+and runs the smoke server directly in place of the Kubernetes Service.

@@ -42,9 +42,8 @@ def prepare(host, routes=()):
     host.safe(pem)
     if not pem.is_file() or pem.stat().st_uid != os.geteuid() or pem.stat().st_mode & 0o077:
         raise ValueError(f'Expected a private gateway certificate and key bundle at {pem}')
-    for hostname in dict.fromkeys([name, *(route.hostname for route in routes)]):
-        host.command(G.OPENSSL, 'verify', '-purpose', 'sslserver', '-verify_hostname', hostname,
-                     '-untrusted', str(pem), str(pem))
+    host.command(G.OPENSSL, 'verify', '-purpose', 'sslserver', '-verify_hostname', name,
+                 '-untrusted', str(pem), str(pem))
     probe = HAProxy.readiness(name)
     files = {
         G.PROXY_CONFIG: HAProxy.configuration(name, pem, routes).encode(),

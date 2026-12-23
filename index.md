@@ -30,11 +30,12 @@ The service runs as root. Non-root clients connect through membership in the
 
 The [optional HTTPS gateway]({{ site.baseurl }}{% link pages/installation.md %}#gateway)
 uses a separate Keepalived instance for `192.168.0.10` and HAProxy for TLS
-on port 9443. With no applications configured it denies every public request.
+passthrough to K3s on port 9443. Applications are internal by default.
+Without a matching route the client cannot complete a TLS handshake.
 
 ## Documentation
 
-- [Application registration]({{ site.baseurl }}{% link pages/applications.md %}) covers the version 1 contract, validation, rollout and removal.
+- [Application registration]({{ site.baseurl }}{% link pages/applications.md %}) covers the K3s and journal contracts, validation, rollout and removal.
 - [MyCount integration]({{ site.baseurl }}{% link pages/mycount-integration.md %}): journal events, thresholds, exemptions and activation checks.
 - [Installation and operation]({{ site.baseurl }}{% link pages/installation.md %}): dependencies, configuration, lifecycle commands, protocol and verification.
 
