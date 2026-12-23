@@ -105,7 +105,9 @@ def test_native_k3s_passthrough(tmp_path, monkeypatch):
         for _ in range(4):
             assert request('files.test', '127.0.0.5') == (200, b'127.0.0.3')
         for host, source in [('shop.test', '127.0.0.5'), ('gateway.test', '127.0.0.1'),
-                             ('unknown.test', '127.0.0.1')]:
+                             ('unknown.test', '127.0.0.1'),
+                             # Python omits SNI for a numeric server_hostname.
+                             (G.VIP, '127.0.0.1')]:
             with pytest.raises((ConnectionResetError, ssl.SSLEOFError)):
                 request(host, source)
         for node in ('one', 'two'):

@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+### Summary
+
+The K3s smoke test now prefers a ready local pod for node-originated checks.
+The live exercise measured two gateway handovers and identified DNS and
+source-address checks required before onboarding applications.
+
+### Fixed
+
+- Request PreferSameNode in the temporary K3s Service to address intermittent
+  local NodePort timeouts observed on the lab cluster. Check the rendered
+  policy and registration against the fixture.
+
+### Changed
+
+- Record the live rollout, handover timings, cleanup, Fedora SELinux and
+  dynamic DNS corrections, and the remaining pre-NAT access risk (#3).
+
+### Added
+
+- Expand the three-node smoke procedure with isolation checks, failure
+  drills, stop conditions and a separate live evidence record (#3).
+- Check rejection of TLS connections without SNI in the native HAProxy test.
+
 ## [0.5.0] - 2026-12-23 @ 05:15
 
 ### Summary
