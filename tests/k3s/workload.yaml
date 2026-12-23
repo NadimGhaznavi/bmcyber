@@ -65,6 +65,7 @@ metadata:
 spec:
   type: NodePort
   externalTrafficPolicy: Local
+  trafficDistribution: PreferSameNode
   selector:
     app: bmcyber-smoke
   ports:
