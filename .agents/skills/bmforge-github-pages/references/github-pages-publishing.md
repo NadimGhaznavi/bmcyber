@@ -32,7 +32,10 @@ GitHub Pages builds the site. Do not add a Gemfile, require a local Jekyll build
 ## Verify the Deployment
 
 - After an authorized push to `main`, verify that the build and deployment jobs succeed.
-- Open the published homepage and documentation pages; check the dark theme, wide content, sidebar, required project logo, links, mobile view, and HTTPS. Check the MyCount site identifier and language selector when translations exist.
+- Open the homepage and a guide over HTTPS. Check that `assets/bmtheme.css`,
+  the ridge and the project logo load. Follow a primary button and return.
+  Inspect the author profile on desktop and phone. Verify one MyCount
+  script with the project's identifier and test any translation links.
 
 Report file preparation and publication verification separately. If repository settings, DNS access, or a deployment are unavailable, identify the remaining work rather than marking the site setup complete.
 

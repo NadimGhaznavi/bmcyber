@@ -6,7 +6,7 @@ language_name: English
 translation_key: bmcyber-mycount-integration
 ---
 
-MyCount is the first consumer of the [version 1 application contract]({{ site.baseurl }}{% link pages/applications.md %}).
+MyCount retains a disabled [version 1 registration]({{ site.baseurl }}{% link pages/applications.md %}).
 Its registration lives in `applications/mycount.json`. **Routing is off and
 both journal jails are disabled.** The current MyCount development checkout
 removed its BMCyber security events. These rules describe the historical
@@ -14,29 +14,11 @@ policies and cannot detect requests on that collector.
 
 ## Collector route
 
-The declaration records `count.osoyalce.com`, HTTP backend `127.0.0.1:36666`,
-GET `/health` (204) and the trusted header `X-MyCount-Client-IP`.
-The loopback endpoint requires a local collector on each routing host.
-Confirm the actual deployed endpoints and certificate coverage before
-enabling the route. Registration leaves Caddy, DNS, router settings, CORS
-and existing traffic unchanged. It does not publish the report server.
-
-If enabled, the gateway forwards only these requests to the collector.
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| POST | `/count` | Submit a visit |
-| OPTIONS | `/count` | Check browser CORS permissions |
-| GET | `/get_count` | Read a counter with the `site` query parameter |
-
-The gateway denies public `GET /health` and `GET /count`. HAProxy continues
-to check `/health` directly on the backend.
-
-For a future cutover, test real requests through the gateway, including
-forged headers, allowed and rejected origins, OPTIONS, counter reads,
-healthy and unavailable collectors. Verify the observed numeric address
-comes from the gateway and the backend accepts it only from a trusted peer.
-MyCount remains responsible for CORS, validation and collection.
+The declaration reThe original collector used a loopback HTTP endpoint. The gateway
+rejects activation of that legacy route. Before publication, migrate
+MyCount to a dedicated K3s TLS Service, review client identity, CORS,
+methods and paths in the application, and register a version 2 route.
+Keep access internal until the public rollout is approved.
 
 ## Reserved detection policies
 

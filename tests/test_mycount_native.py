@@ -8,8 +8,10 @@ from datetime import datetime
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import time
+from threading import Event
 from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
@@ -165,7 +167,7 @@ def test_native_match_rejects_unrelated_or_forged_content(native, suffix):
     assert filter.processLine(*native.record('', '', message=message)) == []
 
 
-def test_native_action_uses_real_cli_and_ipc_without_unban_or_retry(native, tmp_path, monkeypatch):
+def test_native_action_and_single_client_timeout(native, tmp_path, monkeypatch):
     from bmcyber.activity.BlockAddress import BlockAddress
     from bmcyber.interface.Configuration import Configuration
     from bmcyber.interface.IPCEndpoint import IPCEndpoint
@@ -216,25 +218,38 @@ def test_native_action_uses_real_cli_and_ipc_without_unban_or_retry(native, tmp_
                     action.ban({'ip': '127.0.0.1'})
                 assert calls == ['192.0.2.30']
 
+                replied = Event()
+
                 def delayed(message):
                     result = handler(message)
                     time.sleep(0.3)
+                    replied.set()
                     return result
 
+                # A single CLI invocation must not retry a lost reply. Fail2ban
+                # 1.1.0 can launch a second process on a nonzero command exit.
                 server.handler = delayed
-                with pytest.raises(RuntimeError, match='Error banning'):
-                    action.ban({'ip': '192.0.2.31'})
+                result = subprocess.run([launcher, 'ban', '--ip', '192.0.2.31', '--source', MALFORMED],
+                                        capture_output=True, text=True, timeout=5)
+                assert result.returncode != 0 and result.stderr
+                assert replied.wait(3)
                 assert calls == ['192.0.2.30', '192.0.2.31']
+                with patch.object(action, 'executeCmd', wraps=action.executeCmd) as execute:
+                    with pytest.raises(RuntimeError, match='Error banning'):
+                        action.ban({'ip': '192.0.2.33'})
+                launches = [call for call in execute.call_args_list if '192.0.2.33' in call.args[0]]
+                assert launches
         with pytest.raises(RuntimeError, match='Error banning'):
             action.ban({'ip': '192.0.2.32'})
-        assert calls == ['192.0.2.30', '192.0.2.31']
+        assert calls[:2] == ['192.0.2.30', '192.0.2.31']
+        assert set(calls[2:]) == {'192.0.2.33'}
+        assert 1 <= len(calls[2:]) <= len(launches)
     finally:
         os.umask(old_umask)
 
 
 def test_effective_native_overrides_are_checked_before_activation(tmp_path):
     from dataclasses import replace
-    import subprocess
 
     location = os.environ.get('BMCYBER_FAIL2BAN_ROOT')
     if not location:

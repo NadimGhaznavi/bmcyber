@@ -1,7 +1,5 @@
-Place one reviewed `<application>.json` per application here. See the
-[version 1 contract](../pages/applications.md) and [MyCount](mycount.json).
-An empty set of JSON files is valid.
-
-List each public method and path in `load_balancing.endpoints`. An enabled
-hostname with no entries returns 403 for all public requests. Review existing
-registrations before upgrading.
+Place one reviewed `<application>.json` per application here. Follow
+the [version 2 K3s contract](../pages/applications.md). The old
+[MyCount registration](mycount.json) remains disabled. No routes
+are active by default. Use the [temporary example](../tests/k3s/README.md)
+only in the lab.

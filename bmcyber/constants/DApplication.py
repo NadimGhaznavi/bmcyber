@@ -5,7 +5,12 @@ from typing import Final
 class DApplication:
     DIRECTORY: Final = 'applications'
     VERSION: Final = 'version'
-    CURRENT: Final = 1
+    LEGACY: Final = 1
+    CURRENT: Final = 2
+    NODE_PORT: Final = 'node_port'
+    PUBLIC: Final = 'public'
+    NODE_PORT_MIN: Final = 30000
+    NODE_PORT_MAX: Final = 32767
     APPLICATION: Final = 'application'
     BALANCING: Final = 'load_balancing'
     PROTECTION: Final = 'protection'

@@ -3,6 +3,14 @@
 This project uses **pinned BMForge Codex skills**. These are project-owned copies,
 not live imports from BMForge or another application.
 
+Use `.agents/skills/bmforge-dl/SKILL.md` automatically for every new or
+resumed BMCyber task, including discussion, read-only checks and skill updates.
+Run `dl start` at the repository root before work and wait for success.
+Use `/opt/prod/devlog/bin/dl` if `dl` is missing from PATH. Keep the task ID.
+If a request times out, check `dl status` before taking further action.
+Finish work without a commit or merge with `dl close "$description"`,
+describing the outcome. Tracking grants no Git or release permissions.
+
 Before the first BMForge-related edit in a Codex session, run the **read-only**,
 **offline** update check from the repository root:
 

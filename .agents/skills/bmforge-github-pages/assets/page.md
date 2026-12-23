@@ -10,4 +10,4 @@ translation_key: __PROJECT_SLUG__-__PAGE_KEY__
 
 ---
 
-[Documentation index]({{ site.baseurl }}{% link index.md %})
+[Documentation index]({{ '/' | relative_url }})

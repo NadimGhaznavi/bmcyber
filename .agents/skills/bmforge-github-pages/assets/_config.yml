@@ -1,11 +1,9 @@
-# BMFORGE_COMPONENT: bmforge.github-pages; spec_version: 0.1.0
+# BMFORGE_COMPONENT: bmforge.github-pages; spec_version: 0.2.0
 # Replace all project placeholders; shared presentation lives in the theme.
-remote_theme: "NadimGhaznavi/minimal-mistakes"
-minimal_mistakes_skin: "dark"
+remote_theme: "NadimGhaznavi/bmtheme"
 
 title: "__PROJECT_TITLE__"
-title_separator: "-"
-name: "__PROJECT_TITLE__"
+subtitle: "__PROJECT_SUBTITLE__"
 description: "__PROJECT_DESCRIPTION__"
 locale: "en-US"
 url: "https://__SITE_HOST__"
@@ -27,13 +25,9 @@ author:
   email: "__AUTHOR_EMAIL__"
   links:
     - label: "GitHub"
-      icon: "fab fa-fw fa-github"
       url: "https://github.com/__GITHUB_OWNER__"
     - label: "My Website"
-      icon: "fas fa-fw fa-link"
       url: "__AUTHOR_WEBSITE__"
-footer:
-  since: "__START_YEAR__"
 
 include:
   - pages
@@ -77,15 +71,8 @@ defaults:
       type: pages
     values:
       layout: single
-      classes: wide
-      author_profile: true
   - scope:
       path: ""
       type: posts
     values:
       layout: single
-      classes: wide
-      author_profile: true
-      read_time: false
-      share: true
-      related: true

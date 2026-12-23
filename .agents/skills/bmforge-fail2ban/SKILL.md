@@ -5,8 +5,12 @@ description: Consume application security events from the native systemd journal
 
 # Journal events to local ban requests
 
+Apply [our Unified Process](references/usdp.md).
+Trace the [scenario](references/usdp/requirements.md#scenario) from a matching event through the decision to request a ban.
+
 Read `references/specification.md` and `references/engineering-contract.md`. For the blocking project's action client, require the locally pinned `bmforge-zmq` skill and its existing REQ/REP envelope; select ZMQ explicitly if absent. **Do not require ZMQ, Fail2ban or nftables in a producing application**: it should independently select `bmforge-security-events` and simply call `emit("abuse")`.
 
+- For BMCyber, derive disabled defaults from reviewed `bmforge-bmcyber` registration rules. A verified producer still requires operator enablement. Check that journal delivery and enforcement both work on the intended host. Never infer either from a successful HTTPS request.
 - Read **only** native systemd journal records from the actual producing service, with `backend = systemd` and `journalmatch = _SYSTEMD_UNIT=<real-service>.service`. No file log path, file rotation, log watcher, second delivery channel or new daemon. The host Fail2ban interpreter needs `python3-systemd` (or distribution equivalent); this is not an application venv dependency.
 - Match the producer's timestamp-free `SECURITY event=<name> ip=<numeric address>` journal `MESSAGE`. Fail2ban reconstructs a prefix from journal hostname, identifier and PID metadata; include native `common.conf`, select `logtype = journal`, and anchor the filter at `^%(__prefix_line)sSECURITY...`. The journal owns event time. Verify real IPv4/IPv6 using `fail2ban-regex ... systemd-journal` and unit-scoped `journalmatch`, not a synthetic unprefixed log.
 - Keep event meaning explicit. If one event means confirmed abuse, use `maxretry = 1`; if each event is a countable action, let **Fail2ban** apply the policy's `findtime`/`maxretry` threshold across workers. The producer has no retries, counters, queues, IP state or knowledge of enforcement. Use native `ignoreip` and finite `bantime` for jail tickets only; the blocking service chooses the real kernel ban duration.

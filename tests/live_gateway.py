@@ -8,7 +8,8 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bmcyber.constants.DGateway import DGateway as G
-from bmcyber.interface import Gateway, HAProxy, Keepalived
+from bmcyber.entity.Applications import Route
+from bmcyber.interface import HAProxy, Keepalived
 
 
 def run(*args):
@@ -54,21 +55,22 @@ def main(work):
                               capture_output=True, text=True, timeout=4)
 
     def check():
-        for path, verb in [('/', 'GET'), ('/ready', 'GET'), ('/foo', 'POST'), ('/', 'DELETE')]:
-            result = request(path=path, method=verb)
-            assert result.stdout == '403' and result.returncode == 0, result
-        assert request('invalid.test').returncode == 35  # TLS handshake refused by strict-sni
+        result = request(host='smoke.test')
+        assert result.stdout == '200' and result.returncode == 0, result
+        for invalid in (name, 'invalid.test'):
+            assert request(invalid).returncode == 35
         for _, ip, _ in G.NODES.values():
-            assert request(ip=ip).returncode != 0
-        print('TLS, default deny and node isolation passed', flush=True)
+            assert request('smoke.test', ip=ip).returncode != 0
+        print('TLS passthrough, default deny and node isolation passed', flush=True)
 
     try:
         run('ip', 'link', 'add', 'bridge0', 'type', 'bridge')
         run('ip', 'addr', 'add', '192.168.0.1/24', 'dev', 'bridge0')
         run('ip', 'link', 'set', 'bridge0', 'up')
-        config = HAProxy.configuration(name, '/' + G.PEM)
+        route = Route('smoke', 'smoke.test', 8443)
+        config = HAProxy.configuration(name, '/' + G.PEM, [route])
         (work / 'haproxy.cfg').write_text(config)
-        Gateway.validate_native(subprocess.run, 'haproxy', '-c', config.encode())
+        run('haproxy', '-c', '-f', str(work / 'haproxy.cfg'))
         for node, (device, source, _) in G.NODES.items():
             ns = subprocess.Popen(['unshare', '-n', 'sleep', '240'])
             nodes[node] = {'namespace': ns}
@@ -84,6 +86,7 @@ def main(work):
             run(*inside(node, 'ip', 'link', 'set', 'lo', 'up'))
             run(*inside(node, 'ip', 'link', 'set', device, 'up'))
             run(*inside(node, 'ip', 'addr', 'add', source + '/24', 'dev', device))
+            start(node, 'backend', 'env', f'NODE_NAME={node}', 'python3', '-IB', 'tests/k3s/server.py')
             path = work / f'{node}.conf'
             path.write_text(Keepalived.configuration(node, probe))
             run(*inside(node, 'keepalived', '--config-test', '-f', str(path)))
@@ -113,7 +116,7 @@ def main(work):
         stop('islands', 'proxy')
         wait_owner([])
     finally:
-        for kind in ('vrrp', 'proxy', 'namespace'):
+        for kind in ('vrrp', 'proxy', 'backend', 'namespace'):
             for node in nodes:
                 if kind in nodes[node]:
                     stop(node, kind)

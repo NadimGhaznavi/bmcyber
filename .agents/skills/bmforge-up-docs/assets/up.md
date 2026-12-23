@@ -12,17 +12,24 @@ An architect selects a scenario, follows its realization and checks the evidence
 
 ## Analysis
 
-The architect owns intent. Codex relates responsibilities to artifacts, compares observed outcomes and records uncertainty separately.
+The architect maintains the intent. The test designer derives expected outcomes from it. The tester records observations. A human or an agent can take any of these roles within the project's authority rules.
 
 ## Design
 
-Keep a local scenario index and relative links. The project owns the editable copies. The pinned templates supply starting material.
+Keep a local scenario index and relative links. The project owns the editable copies.
+Use [USDP for agents](../../../.agents/skills/bmforge-up-docs/references/usdp.md)
+to relate a design choice or an observation to the actor's goal. The pinned templates supply starting material.
+Describe the interaction in prose and keep the editable BMUml JSON alongside it.
 
 **Pinned references only** — [`scenario.md`](../../../.agents/skills/bmforge-up-docs/assets/scenario.md) · [`example.md`](../../../.agents/skills/bmforge-up-docs/references/example.md)
 
 ## Acceptance
 
-Follow a requirement to a check and a changed file back to the requirement. A missing check remains visible and unverified.
+Follow a requirement to a check and a changed file back to the requirement.
+Compare each diagram with the named path and its outcome. Render it with
+the application's BMUml package and check keyboard order and guards. Review the effects
+on shared rules at release. A missing check remains visible and unverified.
+A successful rehearsal leaves live deployment unverified.
 
 **Evidence** — Not run. Link tests and record the revision and observed results.
 

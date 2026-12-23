@@ -8,34 +8,23 @@ translation_key: bmcyber-applications
 
 An application supplies one reviewed JSON file at
 `applications/<application>.json` in the BMCyber source checkout.
-The application team owns the contents, HTTP service, health check,
-client address handling and event semantics. BMCyber owns the listeners,
-TLS, routing, detection machinery, firewall and service lifecycle. Operators
-control rollout, certificates, exemptions and jail activation.
+The application team owns its K3s Service, TLS certificate, HTTP policy
+and event semantics. The gateway owns connection routing and VIP failover.
 
-## Version 1
+## Version 2
 
-**Before upgrading**, add `load_balancing.endpoints` to every enabled
-registration that should serve public traffic. Older registrations still
-validate, but a missing or empty list now denies every public request.
-
-For example, an application team could supply `applications/orders.json`.
-The example addresses and thresholds are for testing only.
+Use a dedicated HTTPS NodePort for each application. Start disabled.
+This example leaves the independent native journal policies disabled too.
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "application": "orders",
   "load_balancing": {
     "enabled": false,
     "hostname": "orders.example",
-    "backends": ["192.0.2.10:8080", "192.0.2.11:8080"],
-    "health_check": "/health",
-    "endpoints": [
-      {"method": "GET", "path": "/orders"},
-      {"method": "POST", "path": "/orders"}
-    ],
-    "client_ip_header": "X-Client-IP"
+    "node_port": 30443,
+    "public": false
   },
   "protection": {
     "verified": false,
@@ -49,9 +38,8 @@ The example addresses and thresholds are for testing only.
 ```
 
 Include either service section or both. Omit any unused section.
-All fields shown are required within their section except `client_ip_header`
-and `endpoints`.
-Use JSON booleans and integer version 1. Unknown fields, repeated keys,
+Only `public` is optional within the routing section. Use JSON booleans.
+Unknown fields, repeated keys,
 duplicate hostnames, duplicate jail names and repeated unit/event pairs
 fail validation. Application and rule names start with a lowercase letter,
 then use lowercase letters, digits or single interior hyphens. The generated
@@ -60,48 +48,38 @@ namespace for these registrations. Keep credentials out of the files.
 
 ## Load balancing
 
-- `enabled` opts this hostname into routing. A disabled declaration still
-  undergoes validation. Enabling requires the [gateway]({{ site.baseurl }}{% link pages/installation.md %}#gateway)
-  and a shared PEM covering the gateway name and every enabled DNS name.
-- `hostname` is a unique DNS name without a scheme, wildcard, path or port.
-  HAProxy requires matching TLS SNI and HTTP Host. Host may include the
-  listener port 9443. Unknown routes are denied. The loopback listener
-  accepts only the gateway probe. Public `/ready` is reserved and denied.
-- `backends` is a nonempty list of distinct HTTP destinations. Use a DNS
-  name, IPv4 address or bracketed IPv6 address followed by a colon and a
-  port from 1 to 65535. Restrict direct access to these destinations so
-  clients must go through the gateway.
-- `endpoints` lists the public method and path pairs for this hostname.
-  HAProxy returns 403 for unlisted pairs before forwarding to any server.
-  The example allows `GET /orders?status=open` and `POST /orders`.
-  It denies `HEAD /orders`, `GET /orders/` and `GET /orders/123`.
-- `health_check` is an absolute path using letters, digits, slashes, dots,
-  hyphens and underscores. Implement GET with a 2xx response when ready.
-  HAProxy distributes traffic round-robin among healthy servers. Gateway
-  failover checks the listener independently of individual applications.
-- HAProxy overwrites `X-Client-IP` or a declared header such as
-  `X-Orders-Client-IP` with the TCP peer address. It strips Forwarded,
-  X-Forwarded-For and X-Real-IP and sets X-Forwarded-Proto to https.
-  Accept the chosen header only from a trusted immediate proxy. Restrict
-  direct backend access and test spoofed headers through the real proxy.
-  This contract assumes clients connect directly to HAProxy.
+- Use a unique DNS hostname and a unique integer NodePort from 30000
+  through 32767, including for disabled registrations. Point internal DNS
+  at the [gateway VIP]({{ site.baseurl }}{% link pages/installation.md %}#gateway).
+  Clients use HTTPS on port 9443. Each node address comes from the lab
+  inventory. No application can supply arbitrary backend hosts.
+- With `enabled: true`, the TLS ClientHello must contain the registered
+  name. The default permits connections from 192.168.0.0/24.
+  Only `public: true` removes that source restriction. This publishes the
+  entire TLS service to clients who can reach the VIP. Leave router
+  forwarding off until source preservation is proven. If the router
+  rewrites Internet sources into the trusted LAN range, internal routes
+  would be reachable from outside.
+- Restrict direct NodePort access to the gateway nodes. Use one application
+  per Service. Do not point at a shared ingress that could route an
+  encrypted Host header to a different application. The workload must
+  validate the requested hostname, enforce its own paths and authenticate
+  users. HAProxy cannot sanitize headers or forward client identity through
+  this encrypted stream. Never trust caller-supplied forwarded addresses.
+- Each new connection goes to a healthy node in round-robin order.
+  TLS probes use the application name and the backend CA bundle. Use Kubernetes
+  readiness probes for application health. Use local traffic policy for
+  a node-local endpoint. HAProxy 3.0 may send traffic before its first
+  check completes. Verify all endpoints before enabling a route. Clients
+  must verify the certificate on every connection.
 
-### Public endpoints
+### Migration from version 1
 
-Each entry has exactly two fields. Use an uppercase `method` from `GET`,
-`HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` or `OPTIONS`. Declare each method
-separately, including any browser preflight the application supports.
-
-Use a case-sensitive `path` beginning with `/`. Only ASCII letters, digits,
-slashes, dots, underscores and hyphens are allowed. A trailing slash matters.
-Wildcards, encoded characters, repeated slashes, standalone `.` or `..`
-segments, query strings and fragments are invalid in a declaration. Duplicate
-pairs, `/ready` and the application's `health_check` path fail validation,
-even for disabled registrations.
-
-The gateway matches the path before the query string. The application still
-validates query parameters, credentials, permissions, CORS and request bodies.
-The endpoint list does not set request rates or body size limits.
+Enabled HTTP routes block upgrades. Disable them first. Disabled version 1
+registrations and native journal rules remain readable. Do not carry over
+backend lists, headers, health paths or method and path allowlists into
+version 2. Review application-side controls before changing versions.
+The shipped MyCount registration stays disabled.
 
 ## Journal protection
 
@@ -118,9 +96,12 @@ Fail2ban counts each rule independently across workers per address.
 `find_time` is the window in seconds and `max_retry` is the matching event
 count that requests a ban. Both are positive integers up to 2147483647.
 The application needs no ban client, counters or firewall access.
+Fail2ban 1.1.0 can invoke the action again on a nonzero exit. Each client
+process sends one request. A timeout leaves the first outcome uncertain.
+
 A ban affects **all inbound traffic on the enforcing host**. Journals,
 counters and firewall entries are local. A remote backend's journal does
-not reach the gateway through HTTP load balancing. Verify event delivery
+not reach the gateway through TLS passthrough. Verify event delivery
 and the enforcement point on each intended host before enabling protection.
 
 BMCyber creates one filter and one disabled jail per rule, for example

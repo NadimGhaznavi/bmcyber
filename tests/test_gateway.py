@@ -21,14 +21,13 @@ def test_gateway_listens_only_on_vip_and_loopback_without_application_routes():
     proxy = HAProxy.configuration(name, '/' + G.PEM)
     binds = [line.strip() for line in proxy.splitlines() if line.strip().startswith('bind ')]
     assert len(binds) == 2
-    assert '192.168.0.10:9443 transparent' in binds[0]
-    assert '127.0.0.1:9443' in binds[1]
-    assert all('strict-sni' in line and 'ssl crt' in line for line in binds)
+    assert '192.168.0.10:9443 transparent' in binds[1] and 'ssl' not in binds[1]
+    assert '127.0.0.1:9443' in binds[0] and 'strict-sni' in binds[0]
     assert {(addr, port) for _, addr, port in DBMCyber.CMDB_NETWORK} == {
         (G.VIP, G.PORT), ('127.0.0.1', G.PORT)}
     assert 'backend' not in proxy
-    assert 'local_client local_socket expected_sni expected_host' in proxy
-    assert proxy.strip().endswith('http-request deny deny_status 403')
+    assert 'local_client expected_sni expected_host' in proxy
+    assert proxy.strip().endswith('tcp-request content reject')
     probe = HAProxy.readiness(name)
     assert 'gateway.example:9443:127.0.0.1' in probe
     assert '--insecure' not in probe and G.VIP not in probe

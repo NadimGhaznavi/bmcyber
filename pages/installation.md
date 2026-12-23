@@ -73,7 +73,12 @@ configuration alone.
    and any access for the intended test client to the VIP. The installer
    makes no SELinux, firewalld, sysctl, DNS or router changes.
 4. Choose a gateway DNS name and a server certificate trusted by all
-   three hosts covering that name and every enabled application hostname.
+   three hosts for the loopback readiness probe alone. Each K3s workload
+   holds its own key and serves a certificate trusted by the clients and
+   the gateway probes. Before enabling a route, place the approved backend
+   issuing CA certificates (PEM, public certificates only) in
+   `/etc/bmcyber/backend-ca.pem` on each gateway. Keep this operator-owned
+   file writable only by root. HAProxy checks it during preflight.
    Deliver the externally issued leaf, intermediates and
    matching unencrypted private key as one root-owned PEM at
    `/etc/bmcyber/credentials/gateway/value` (private directories 0700,
@@ -114,11 +119,12 @@ curl -q --noproxy "$name" --resolve "$name:9443:127.0.0.1" -sS -o /dev/null -w '
 ```
 
 For the shipped profile expect local HTTP 204, a single owner of
-`192.168.0.10/32` and zero BMCyber jails enabled. From an independent trusted client substitute the
-chosen DNS name for `$name` and use `--resolve "$name:9443:192.168.0.10"`
-with the same curl command. Expect HTTP 403 for every path, including
-`/ready`. An unknown TLS name should fail the handshake. Keep router
-forwarding off. No backend is configured.
+`192.168.0.10/32` and zero BMCyber jails enabled. An independent client should fail
+the TLS handshake for every unregistered name, including the readiness name.
+Keep forwarding off. Before enabling any route, check the trusted LAN
+range, source preservation and direct NodePort restrictions described in
+the [routing contract]({{ site.baseurl }}{% link pages/applications.md %}#load-balancing).
+Use the source checkout's `tests/k3s/README.md` for a temporary workload.
 
 For a planned failover, verify a healthy peer before withdrawing only
 the owner's BMCyber gateway unit. Check the new owner, client response

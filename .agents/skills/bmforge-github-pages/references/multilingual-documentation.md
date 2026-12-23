@@ -12,7 +12,10 @@ Translate documentation only after the project is complete, when its interface a
 
 ## Organize the Translations
 
-The theme provides the language selector and browser-language matching. Keep this behavior in the shared theme; no project-specific JavaScript, copied theme layouts, or translation plugin is needed for documentation pages. Enabling the setting does not translate content: maintain each translation as a separate Markdown file.
+With `multilingual.enabled: true`, bmtheme links the available versions of
+the current page. Readers choose a language explicitly. Each translation
+has its own URL. The theme does not redirect based on browser settings.
+Maintain the Markdown files in the project and let the theme build the links.
 
 Follow the blog's directory convention: English at the root and translated content under a language directory. For Simplified Chinese, use `zh-CN/index.md` for the translated homepage and `zh-CN/pages/` for translated guides. Reuse images from `pages/images/` unless an image itself needs translation. Add other languages using their own language directories.
 
@@ -21,7 +24,7 @@ Follow the blog's directory convention: English at the root and translated conte
 For every page, including the homepage:
 
 - Set `lang` to the content language, such as `en` or `zh-CN`.
-- Set `locale` for the theme's UI text, such as `en-US` or `zh-CN`.
+- Set `locale` for the page metadata, such as `en-US` or `zh-CN`.
 - Set `language_name` to the label shown in the selector, such as `English` or `简体中文`.
 - Give all translations of that page the same stable `translation_key`. Use a different key for each distinct page and only one file per language for each key.
 - Give each translation a distinct URL. Keep the English URL stable and prefix translated URLs with the language code.
@@ -57,18 +60,28 @@ permalink: /zh-CN/pages/guide/
 For `zh-CN/index.md`, use the English homepage's `translation_key`, Chinese language metadata, `layout: single`, and `permalink: /zh-CN/`. Translate the overview and navigation. Use `layout: single` for documentation homepages; the blog's custom translated post listing is specific to its blog layout.
 
 {% raw %}
-Translated guides should link back to their language's homepage, for example `[文档首页]({{ site.baseurl }}{% link zh-CN/index.md %})`. Link to translated guides where available. If a target only exists in English, link to it with an English-language label. Keep commands, code identifiers, configuration keys, and shared asset paths unchanged when translating explanatory text.
+Translated guides should link back to their language's homepage, for
+example `[文档首页]({{ '/zh-CN/' | relative_url }})`. Link to translated
+guides where available. Label English-only destinations. Preserve code,
+commands, configuration keys and shared asset paths.
 {% endraw %}
+
+Set `author.translations.<lang>.home` to each translated homepage path,
+such as `/zh-CN/`, so the masthead and footer return there. The same
+profile can supply localized `name`, `bio`, `location` and `links`.
+Missing values use the default author profile.
 
 ## Maintain Published Translations
 
-Once translations are published, keep them current with subsequent source changes. Include the English version of every translated page so the default fallback exists. The selector lists only the translations present for the current page; there is no separate language registry to maintain.
+Once translations are published, keep them current with subsequent source changes. Include the English version of every translated page as the default edition. The selector lists only the translations present for the current page; there is no separate language registry to maintain.
 
 ## Verify the Translations
 
 - Check each page's language metadata, unique `(translation_key, lang)` pair, and distinct URL.
 - Verify that every translated page has an English counterpart and is reachable from its language's index.
-- After publishing, check the language selector, direct translated URLs, localized navigation, and browser-language selection. A manual selection uses the `mm_lang` URL parameter; test automatic matching without that parameter. An unmatched browser language should fall back to English.
+- After publication, follow the language links in both directions. Check
+  the current language, localized profile and home links. A page with only
+  one edition should have no language selector.
 
 ---
 

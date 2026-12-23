@@ -1,8 +1,7 @@
-"""Opt-in HAProxy integration on private loopback sockets with a disposable PEM."""
+"""Opt-in HAProxy integration with independent TLS identities on loopback."""
 from contextlib import ExitStack
 from http.client import HTTPResponse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import json
 import os
 import socket
 import ssl
@@ -13,126 +12,108 @@ import time
 import pytest
 
 from bmcyber.constants.DGateway import DGateway as G
-from bmcyber.interface import Applications, HAProxy
+from bmcyber.entity.Applications import Route
+from bmcyber.interface import HAProxy
 
 
-def test_native_tls_routing_and_client_address(tmp_path, monkeypatch):
+def test_native_k3s_passthrough(tmp_path, monkeypatch):
     binary = os.environ.get('BMCYBER_HAPROXY')
     if not binary:
         pytest.skip('Set BMCYBER_HAPROXY to a local HAProxy binary')
-    cert, key, pem = (tmp_path / file for file in ('cert', 'key', 'bundle.pem'))
-    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
-                    '-keyout', str(key), '-out', str(cert), '-days', '1', '-subj', '/CN=gateway.test',
-                    '-addext', 'subjectAltName=DNS:gateway.test,DNS:shop.test,DNS:files.test'],
-                   check=True, capture_output=True, timeout=10)
-    pem.write_bytes(cert.read_bytes() + key.read_bytes())
-    context = ssl.create_default_context(cafile=str(cert))
+    trust = tmp_path / 'ca.pem'
+    certificates = {}
+    for host in ('gateway.test', 'shop.test', 'files.test'):
+        cert, key = tmp_path / host, tmp_path / (host + '.key')
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                        '-keyout', key, '-out', cert, '-days', '1', '-subj', f'/CN={host}',
+                        '-addext', f'subjectAltName=DNS:{host}'],
+                       check=True, capture_output=True, timeout=10)
+        with trust.open('ab') as bundle:
+            bundle.write(cert.read_bytes())
+        cert.write_bytes(cert.read_bytes() + key.read_bytes())
+        certificates[host] = cert
+    context = ssl.create_default_context(cafile=str(trust))
+    monkeypatch.setattr(G, 'CA_FILE', trust)
     monkeypatch.setattr(G, 'VIP', '127.0.0.2')
+    monkeypatch.setattr(G, 'INTERNAL_NETWORK', '127.0.0.1/32')
+    nodes = {'one': ('lo', '127.0.0.3', 1), 'two': ('lo', '127.0.0.4', 2)}
+    monkeypatch.setattr(G, 'NODES', nodes)
     with socket.socket() as probe:
         probe.bind((G.VIP, 0))
         monkeypatch.setattr(G, 'PORT', probe.getsockname()[1])
 
-    forwarded = []
-
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path == '/status' and not self.headers.get('X-Shop-Client-IP'):
-                self.send_response(204 if self.server.healthy else 503)
-                self.end_headers()
-                return
-            forwarded.append((self.command, self.path))
             self.send_response(200)
             self.end_headers()
-            if self.command == 'HEAD':
-                return
-            self.wfile.write(f"{self.server.server_port} {self.headers['X-Shop-Client-IP']} "
-                             f"{self.headers.get('X-Forwarded-For')}".encode())
-
-        do_POST = do_OPTIONS = do_HEAD = do_PUT = do_PATCH = do_DELETE = do_GET
+            self.wfile.write(self.server.server_address[0].encode())
 
         def log_message(self, *args):
             pass
 
-    def request(sni, host, path='/', address=G.VIP, method='GET'):
-        with socket.create_connection((address, G.PORT), timeout=2) as connection:
-            with context.wrap_socket(connection, server_hostname=sni) as tls:
-                tls.sendall((f'{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n'
-                             'X-Shop-Client-IP: 192.0.2.1\r\nX-Forwarded-For: 192.0.2.2\r\n\r\n').encode())
-                with HTTPResponse(tls, method=method) as response:
+    def request(host, source='127.0.0.1', address=G.VIP):
+        with socket.create_connection((address, G.PORT), timeout=2, source_address=(source, 0)) as conn:
+            with context.wrap_socket(conn, server_hostname=host) as tls:
+                tls.sendall(f'GET /ready HTTP/1.1\r\nHost: {host}:{G.PORT}\r\nConnection: close\r\n\r\n'.encode())
+                with HTTPResponse(tls) as response:
                     response.begin()
                     return response.status, response.read()
 
+    def eventually(check):
+        deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            try:
+                if check():
+                    return
+            except (ConnectionError, TimeoutError, ssl.SSLEOFError):
+                pass
+            time.sleep(0.2)
+        pytest.fail('gateway failed to converge')
+
     with ExitStack() as stack:
-        servers = []
-        for _ in range(3):
-            server = stack.enter_context(ThreadingHTTPServer(('127.0.0.1', 0), Handler))
-            server.healthy = True
-            Thread(target=server.serve_forever, daemon=True).start()
-            stack.callback(server.shutdown)
-            servers.append(server)
-        directory = tmp_path / 'applications'
-        directory.mkdir()
-        endpoints = {
-            'shop': [('GET', '/'), ('POST', '/count'), ('OPTIONS', '/count'), ('GET', '/get_count')],
-            'files': [('GET', '/'), ('GET', '/count'), ('HEAD', '/metadata'),
-                      ('PUT', '/file'), ('PATCH', '/file'), ('DELETE', '/file')],
-            'gateway': [],
-        }
-        for app, group in [('shop', servers[:2]), ('files', servers[2:]), ('gateway', servers[:1])]:
-            (directory / f'{app}.json').write_text(json.dumps({
-                'version': 1, 'application': app, 'load_balancing': {
-                    'enabled': True, 'hostname': app + '.test', 'health_check': '/status',
-                    'client_ip_header': 'X-Shop-Client-IP',
-                    'endpoints': [{'method': method, 'path': path} for method, path in endpoints[app]],
-                    'backends': [f'127.0.0.1:{item.server_port}' for item in group],
-                },
-            }))
-        config = HAProxy.configuration('gateway.test', pem, Applications.load(tmp_path).routes)
-        # No privileged binds or account changes in the test process.
-        config = config.replace(' transparent ', ' ').replace(
+        routes = []
+        servers = {}
+        for app in ('shop', 'files'):
+            port = 0
+            host = app + '.test'
+            for node, (_, address, _) in nodes.items():
+                server = stack.enter_context(ThreadingHTTPServer((address, port), Handler))
+                port = server.server_port
+                tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                # A trusted certificate for the wrong name must fail health checks.
+                identity = 'shop.test' if (app, node) == ('files', 'two') else host
+                tls.load_cert_chain(certificates[identity])
+                server.socket = tls.wrap_socket(server.socket, server_side=True)
+                Thread(target=server.serve_forever, daemon=True).start()
+                stack.callback(server.shutdown)
+                servers[app, node] = server
+            routes.append(Route(app, host, port, public=app == 'files'))
+
+        config = HAProxy.configuration('gateway.test', certificates['gateway.test'], routes)
+        config = config.replace(' transparent\n', '\n').replace(
             '    user haproxy\n    group haproxy', '    nbthread 1')
         path = tmp_path / 'haproxy.cfg'
         path.write_text(config)
-        subprocess.run([binary, '-c', '-f', str(path)], check=True, timeout=5)
-        process = stack.enter_context(subprocess.Popen([binary, '-db', '-f', str(path)]))
+        subprocess.run([binary, '-c', '-f', path], check=True, timeout=5)
+        process = stack.enter_context(subprocess.Popen([binary, '-db', '-f', path]))
         stack.callback(process.terminate)
-        for _ in range(50):
-            try:
-                ready = request('gateway.test', f'gateway.test:{G.PORT}', '/ready', '127.0.0.1')
-                break
-            except ConnectionRefusedError:
-                time.sleep(0.05)
-        else:
-            pytest.fail('HAProxy did not start')
-        assert ready[0] == 204
-        for sni, host, uri in [('gateway.test', 'gateway.test', '/'), ('files.test', 'shop.test', '/'),
-                               ('shop.test', 'shop.test', '/ready'), ('shop.test', 'unknown.test', '/')]:
-            assert request(sni, host, uri)[0] == 403
-        assert request('shop.test', 'shop.test', address='127.0.0.1')[0] == 403
-        for method, uri in [
-            ('GET', '/status'), ('GET', '/admin'), ('GET', '/count'), ('HEAD', '/get_count'),
-            ('POST', '/get_count'), ('DELETE', '/count'), ('POST', '/Count'), ('POST', '/count/'),
-            ('POST', '/count/extra'), ('POST', '/%63ount'), ('POST', '/other/../count'),
-            ('GET', '/admin?path=/get_count'), ('GET', '//get_count'),
-        ]:
-            assert request('shop.test', 'shop.test', uri, method=method)[0] == 403, (method, uri)
-        assert request('files.test', 'files.test', '/count', method='POST')[0] == 403
-        assert request('files.test', 'files.test', '/metadata')[0] == 403
-        assert not forwarded
-        for method, uri in [('GET', '/get_count?site=example'), ('POST', '/count'), ('OPTIONS', '/count')]:
-            assert request('shop.test', 'shop.test', uri, method=method)[0] == 200
-            assert forwarded[-1] == (method, uri)
-        expected = [(200, f'{item.server_port} 127.0.0.1 None'.encode()) for item in servers]
-        for method, uri in endpoints['files']:
-            result = request('files.test', 'files.test', uri, method=method)
-            assert result == ((200, b'') if method == 'HEAD' else expected[2])
-            assert forwarded[-1] == (method, uri)
-        assert {request('shop.test', f'shop.test:{G.PORT}') for _ in range(4)} == set(expected[:2])
-        servers[0].healthy = False
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline:
-            if all(request('shop.test', 'shop.test') == expected[1] for _ in range(4)):
-                break
-            time.sleep(0.25)
-        else:
-            pytest.fail('unhealthy backend still receiving requests')
+        eventually(lambda: request('gateway.test', address='127.0.0.1')[0] == 204)
+        eventually(lambda: {request('shop.test') for _ in range(4)} ==
+                   {(200, b'127.0.0.3'), (200, b'127.0.0.4')})
+        # HAProxy 3.0 initially treats servers as available until its first checks.
+        time.sleep(2)
+        for _ in range(4):
+            assert request('files.test', '127.0.0.5') == (200, b'127.0.0.3')
+        for host, source in [('shop.test', '127.0.0.5'), ('gateway.test', '127.0.0.1'),
+                             ('unknown.test', '127.0.0.1')]:
+            with pytest.raises((ConnectionResetError, ssl.SSLEOFError)):
+                request(host, source)
+        for node in ('one', 'two'):
+            servers['shop', node].shutdown()
+            servers['shop', node].server_close()
+            if node == 'one':
+                eventually(lambda: all(request('shop.test') == (200, b'127.0.0.4') for _ in range(4)))
+        with pytest.raises((ConnectionError, TimeoutError, ssl.SSLEOFError)):
+            request('shop.test')
+        assert request('gateway.test', address='127.0.0.1')[0] == 204
+        assert request('files.test')[0] == 200

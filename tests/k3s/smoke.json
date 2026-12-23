@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "application": "smoke",
+  "load_balancing": {
+    "enabled": true,
+    "hostname": "smoke.lab.osoyalce.com",
+    "node_port": 30443,
+    "public": false
+  }
+}

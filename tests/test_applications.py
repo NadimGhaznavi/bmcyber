@@ -20,26 +20,29 @@ def test_documented_example_and_source_registrations_are_valid(tmp_path):
     assert [rule.jail for rule in apps.rules] == ['bmcyber-orders-bad', 'bmcyber-orders-auth']
 
 
-def test_mycount_public_operations_are_explicit_and_disabled(tmp_path):
+def test_lab_smoke_registration_is_internal_and_matches_workload(tmp_path):
+    lab = Path(__file__).parent / 'k3s'
+    write(tmp_path, json.loads((lab / 'smoke.json').read_text()), 'smoke')
+    route, = Applications.load(tmp_path).routes
+    assert not route.public
+    assert route.hostname == 'smoke.lab.osoyalce.com'
+    assert f'nodePort: {route.node_port}\n' in (lab / 'workload.yaml').read_text()
+
+
+def test_legacy_mycount_cannot_be_published(tmp_path):
     root = Path(__file__).resolve().parents[1]
     data = json.loads((root / 'applications/mycount.json').read_text())
     assert data['load_balancing']['enabled'] is False
     data['load_balancing']['enabled'] = True
     write(tmp_path, data, 'mycount')
-    route, = Applications.load(tmp_path).routes
-    assert {(item.method, item.path) for item in route.endpoints} == {
-        ('POST', '/count'), ('OPTIONS', '/count'), ('GET', '/get_count'),
-    }
+    with pytest.raises(ValueError, match='version 1'):
+        Applications.load(tmp_path)
 
 
 def declaration():
     return {
-        'version': 1, 'application': 'orders',
-        'load_balancing': {
-            'enabled': True, 'hostname': 'Orders.Example',
-            'backends': ['worker1:8080', '[2001:db8::2]:8080'], 'health_check': '/status',
-            'endpoints': [{'method': 'GET', 'path': '/orders'}, {'method': 'POST', 'path': '/items'}],
-        },
+        'version': 2, 'application': 'orders',
+        'load_balancing': {'enabled': True, 'hostname': 'Orders.Example', 'node_port': 30443},
         'protection': {
             'verified': False, 'journal_unit': 'orders-api.service',
             'rules': [
@@ -70,17 +73,11 @@ def test_independent_capabilities(tmp_path, omit):
     if omit == 'load_balancing':
         assert 'backend' not in proxy
     else:
-        assert 'http-request deny deny_status 403 if { path /ready }' in proxy
-        assert 'ssl_fc_sni -i orders.example' in proxy
-        assert 'hdr(host) -i orders.example orders.example:9443' in proxy
-        assert [line.strip() for line in proxy.splitlines() if 'set-var(txn.route)' in line] == [
-            'http-request set-var(txn.route) str(orders) if sni_orders host_orders { method GET } { path /orders }',
-            'http-request set-var(txn.route) str(orders) if sni_orders host_orders { method POST } { path /items }',
-        ]
-        assert 'http-request set-header X-Client-IP %[src]' in proxy
-        assert 'http-check send meth GET uri /status' in proxy
+        assert 'req.ssl_sni -i orders.example } { src 192.168.0.0/24 }' in proxy
         assert 'balance roundrobin' in proxy
-        assert 'server node2 [2001:db8::2]:8080 check' in proxy
+        for node, address in [('paris', '101'), ('kermit', '176'), ('islands', '122')]:
+            assert f'server {node} 192.168.0.{address}:30443 check check-ssl' in proxy
+        assert proxy.count('verify required verifyhost orders.example') == 3
     if omit == 'protection':
         assert not files
     else:
@@ -96,20 +93,17 @@ def test_independent_capabilities(tmp_path, omit):
                 assert b'enabled = false' in value
 
 
-@pytest.mark.parametrize('omitted', [True, False])
-def test_no_public_endpoints_keeps_checks_and_denies_requests(tmp_path, omitted):
+def test_public_requires_explicit_opt_in_and_dedicated_service(tmp_path):
     data = declaration()
-    if omitted:
-        del data['load_balancing']['endpoints']
-    else:
-        data['load_balancing']['endpoints'] = []
+    data['load_balancing']['public'] = True
     write(tmp_path, data)
-    apps = Applications.load(tmp_path)
-    assert apps.routes[0].endpoints == ()
-    proxy = HAProxy.configuration('gateway.example', 'test.pem', apps.routes)
-    assert 'set-var(txn.route)' not in proxy
-    assert 'http-request deny deny_status 403 unless { var(txn.route) -m found }' in proxy
-    assert 'http-check send meth GET uri /status' in proxy
+    proxy = HAProxy.configuration('gateway.example', 'test.pem', Applications.load(tmp_path).routes)
+    assert 'use_backend app_orders if { req.ssl_sni -i orders.example }\n' in proxy
+    data['application'] = 'other'
+    data['load_balancing'].update(hostname='other.example', public=False)
+    write(tmp_path, data, 'other')
+    with pytest.raises(ValueError, match='single application'):
+        Applications.load(tmp_path)
 
 
 @pytest.mark.parametrize('items', [
@@ -124,15 +118,20 @@ def test_no_public_endpoints_keeps_checks_and_denies_requests(tmp_path, omitted)
 ])
 def test_invalid_endpoints_rejected_even_when_disabled(tmp_path, items):
     data = declaration()
-    data['load_balancing'].update(enabled=False, endpoints=items)
+    data['version'] = 1
+    data['load_balancing'] = dict(enabled=False, hostname='orders.example', backends=['host:80'],
+                                  health_check='/status', endpoints=items)
     write(tmp_path, data)
     with pytest.raises(ValueError, match='orders.json'):
         Applications.load(tmp_path)
 
 
 @pytest.mark.parametrize('field,value', [
-    ('version', True), ('version', 2), ('application', 'other'), ('extra', {}),
+    ('version', True), ('version', 3), ('application', 'other'), ('extra', {}),
     ('load_balancing.enabled', 'yes'), ('load_balancing.hostname', 'name.test\nmore'),
+    ('load_balancing.node_port', 29999), ('load_balancing.node_port', 32768),
+    ('load_balancing.node_port', True), ('load_balancing.node_port', '30443'),
+    ('load_balancing.public', 'false'), ('load_balancing.public', 1),
     ('load_balancing.backends', []), ('load_balancing.backends', ['host:0']),
     ('load_balancing.backends', ['host:65536']), ('load_balancing.backends', ['host:80 check']),
     ('load_balancing.backends', ['Host:80', 'host:80']),
@@ -166,7 +165,7 @@ def test_duplicates_and_empty_catalogue(tmp_path):
     assert Applications.load(tmp_path) == Applications.Applications()
     write(tmp_path, data)
     data['application'] = 'books'
-    data['load_balancing']['hostname'] = 'orders.example'
+    data['load_balancing'].update(hostname='orders.example', node_port=30444)
     write(tmp_path, data, 'books')
     with pytest.raises(ValueError, match='duplicate hostname'):
         Applications.load(tmp_path)
