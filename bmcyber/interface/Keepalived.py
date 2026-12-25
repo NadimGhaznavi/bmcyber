@@ -39,7 +39,7 @@ vrrp_instance BMCYBER {{
 {peers}
     }}
     virtual_ipaddress {{
-        {G.VIP}/32 dev {interface}
+        {G.VIP}/32 dev {interface} preferred_lft 0
     }}
     track_script {{
         bmcyber_ready

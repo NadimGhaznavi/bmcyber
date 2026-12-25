@@ -1,0 +1,33 @@
+# Operator fixture for the dedicated smoke NodePort only.
+# Set lan to the reviewed physical LAN interface on each host before inclusion.
+# Replace only our table in one nft transaction, including on first load.
+add table inet bmcyber_smoke
+delete table inet bmcyber_smoke
+table inet bmcyber_smoke {
+    set gateways {
+        type ipv4_addr
+        elements = { 192.168.0.101, 192.168.0.176, 192.168.0.122 }
+    }
+    chain ingress {
+        type filter hook prerouting priority -150; policy accept;
+        iifname "lo" return
+        ip daddr 192.168.0.10 tcp dport { 443, 9443 } jump internal
+        fib daddr type local tcp dport 30443 jump backend
+        ip daddr @gateways tcp dport 30443 jump backend
+    }
+    chain internal {
+        iifname $lan ip saddr 192.168.0.0/24 return
+        counter drop
+    }
+    chain backend {
+        iifname $lan ip saddr @gateways return
+        counter drop
+    }
+    chain local {
+        type filter hook output priority -150; policy accept;
+        ip daddr 192.168.0.10 tcp dport { 443, 9443 } ip saddr != 192.168.0.0/24 counter drop
+        ip saddr @gateways return
+        fib daddr type local tcp dport 30443 counter drop
+        ip daddr @gateways tcp dport 30443 counter drop
+    }
+}

@@ -10,12 +10,13 @@ import tempfile
 from bmcyber.constants.DBMCyber import DBMCyber
 from bmcyber.constants.DFail2ban import DFail2ban
 from bmcyber.constants.DGateway import DGateway
+from bmcyber.constants.DText import DText
 from bmcyber.constants.DInstallation import DInstallation, InstallationAction
 from bmcyber.constants.DService import DService
 from bmcyber.constants.DZMQ import DZMQ
 from bmcyber.constants.DPolicy import DPolicy
 from bmcyber.interface.Configuration import Configuration
-from bmcyber.interface import Applications, Gateway, JournalPolicy
+from bmcyber.interface import Applications, Gateway, HAProxy, JournalPolicy
 from bmcyber.interface.Nftables import Nftables
 from bmcyber.interface.ServiceControl import ServiceControl, owned_resources
 
@@ -104,7 +105,24 @@ class ServiceInstallation:
                 self.safe(target)
                 if target.exists() and (not target.is_file() or relative not in owned):
                     raise ValueError(f'refusing an unowned gateway resource: {target}')
-            self.gateway_files = Gateway.prepare(self, self.applications.routes)
+            self.gateway_files, port = Gateway.prepare(self, self.applications.routes)
+            return port
+
+    def gateway_proxy(self, name, pem, routes):
+        if self.control.gateway:
+            path = self.root / DGateway.PROXY_CONFIG
+            if not path.is_file():
+                raise Applications.registration_error(DText.GATEWAY_DRIFT)
+            installed = path.read_bytes()
+            previous = Applications.load(self.destination).routes
+            # Only an exact operator deployment can retain the managed listener.
+            # Never activate routes from a pending registry or copy unknown config.
+            if installed != HAProxy.configuration(name, pem, previous).encode():
+                managed = HAProxy.managed_configuration(name, pem).encode()
+                if installed != managed or previous or routes:
+                    raise Applications.registration_error(DText.GATEWAY_DRIFT)
+                return managed, DGateway.HTTPS_PORT
+        return HAProxy.configuration(name, pem, routes).encode(), DGateway.PORT
 
     def check_journal(self):
         server = Path(self.which(DFail2ban.SERVER))

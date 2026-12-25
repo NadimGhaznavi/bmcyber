@@ -21,6 +21,8 @@ Record each agreed outcome and affected scenarios before selecting cases.
 Name the owner and target for each observation. Trace main and exception
 paths to cases, procedures and checks. Keep manual observations explicit.
 Reconcile the required cases with actual results for this build.
+Trace each test dependency to a current observation. Justify retirements,
+preserve shared fixtures and verify the suite without obsolete setup.
 
 ## Artifacts
 

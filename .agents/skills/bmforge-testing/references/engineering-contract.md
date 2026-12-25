@@ -23,6 +23,35 @@ permission for each file. Pause for material scope expansions, new dependencies
 or unapproved architectural choices. Implementation approval is separate from
 permission to commit, push, release or deploy.
 
+## Check upstream ownership
+
+Before designing a fix or filling a missing capability, ask which project
+owns the behaviour. Compare the affected scenario and the consumer's inputs
+with the contract for the version in use. If the consumer violates a clear
+rule, correct it locally within the approved scope.
+
+If the evidence points to a defect or gap in BMForge, BMTheme or another
+project we own, **stop the affected task before any local workaround**.
+If ownership is uncertain, stop and bring the uncertainty to the architect.
+Report the affected goal, likely owner, version if known, expected and
+observed behaviour, and the smallest safe example or check. Explain the
+impact and what remains uncertain. Keep private data out.
+
+Wait for explicit authorization to open a GitHub issue in the owning
+repository and to work on the fix there. Issue creation alone does not
+authorize a fix or unblock the consumer. Once the upstream correction is
+available and the owner approves adoption, resume in the consumer, apply
+the approved change and rerun the original scenario. Report the version
+actually tested and the result.
+
+## Enterprise IT services
+
+When an application needs infrastructure, including HTTPS without a database,
+use the project's approved skill from [BMOps](https://github.com/NadimGhaznavi/bmops).
+BMOps operates the infrastructure and owns the service catalogue and procedures.
+If the skill or service is missing or its ownership is unclear, stop and
+[report the gap](#check-upstream-ownership). Verify the outcome in the application.
+
 ## Required behaviour
 
 1. **Implement only requested capability.** Reuse the chosen patterns and the project's existing conventions. Do not add generic frameworks, brokers, caches, background supervisors, feature switches, or other infrastructure without a concrete requirement.
@@ -54,11 +83,12 @@ Use [Installation]({{ site.baseurl }}{% link pages/component-installation.md %})
 for native install, upgrade and uninstall. Record the last successfully
 installed version and ownership under the native application's `BASE_DIR`.
 Use [Containerization]({{ site.baseurl }}{% link pages/component-containerization.md %})
-for image publication and separate resource provisioning and deprovisioning.
+for the project publisher. Request image publication through BMOps.
+Preserve databases, grants and volumes on removal.
 The orchestrator owns workload rollout. Both distributions use the
 [credentials contract]({{ site.baseurl }}{% link pages/component-credentials.md %}).
 Ordinary removal retains credentials. Confirmed decommission revokes
-owned credentials last. Test the actual lifecycle before claiming readiness.
+only owned non-database credentials last. Test the actual lifecycle before claiming readiness.
 
 ## Review one scenario at a time
 

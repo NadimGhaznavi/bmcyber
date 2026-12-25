@@ -4,14 +4,21 @@
 
 [USDP glossary](../../.agents/skills/bmforge-up-docs/references/usdp.md#glossary)
 
+Before assigning an ID, [check the boundary](../../.agents/skills/bmforge-up-docs/references/usdp/requirements.md#which-interactions-belong).
+If the actor deals solely with another system, leave the interaction out.
+If the response only completes an existing flow, describe it there.
+
 **Intent** — Proposed, inferred or approved. Cite the requirement or decision.
 **Scope** — Name the system boundary, iteration objective and decision owner.
 
 ## Use case
 
-- **Actor and trigger** — Who needs what, under which conditions?
-- **Main flow** — What does the actor do and what observable outcome follows?
-- **Alternative** — What changes or remains unchanged on the important exception?
+- **Actor and trigger** — Who starts the interaction, when and with what input?
+- **Independent value** — Why would the actor seek this result on its own?
+- **Main flow** — What does the actor contribute? What does the system
+  return or change? Where does its responsibility end?
+- **Alternative** — What does the actor observe on an important exception?
+  What must remain unchanged?
 
 ## Analysis
 

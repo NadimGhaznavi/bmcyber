@@ -12,7 +12,8 @@ from bmcyber.constants.DInstallation import DInstallation
 from bmcyber.constants.DService import DService
 from bmcyber.constants.DGateway import DGateway as G
 from bmcyber.constants.DFail2ban import DFail2ban
-from bmcyber.interface import Applications, JournalPolicy
+from bmcyber.entity.Applications import Route
+from bmcyber.interface import Applications, HAProxy, JournalPolicy
 from bmcyber.interface.Installation import Installation, relative_path
 from bmcyber.interface.ServiceInstallation import ServiceInstallation
 from maintenance import retire_mycount_043 as retirement
@@ -134,6 +135,7 @@ def test_gateway_upgrades_from_core_preserving_shared_services(deployment):
         ['systemctl', 'enable', '--now', G.VRRP])
     calls.clear()
     installation.apply('upgrade')
+    assert '192.168.0.10/32 dev eno1 preferred_lft 0' in (host.root / G.VRRP_CONFIG).read_text()
     assert calls.index(['systemctl', 'stop', G.VRRP]) < calls.index(['systemctl', 'stop', G.PROXY])
     assert calls.index(['systemctl', 'stop', G.PROXY]) < calls.index(['systemctl', 'stop', DService.UNIT])
     (host.root / G.NAME_FILE).unlink()
@@ -144,6 +146,61 @@ def test_gateway_upgrades_from_core_preserving_shared_services(deployment):
     assert shared.read_text() == 'vrrp_instance LAB_DB {}'
     assert (host.root / G.PEM).read_text() == 'external test bundle'
     assert not any(cmd[-1] in ('keepalived.service', 'haproxy.service', 'httpd.service') for cmd in calls)
+
+
+def managed_gateway(deployment):
+    installation, host, calls = deployment
+    gateway_inputs(host.root)
+    installation.apply('install')
+    routes = (Route('managed-reccity-dev', 'rec-city.lab.osoyalce.com', 30443),
+              Route('managed-mycount-dev', 'mycount-stage.lab.osoyalce.com', 30444),
+              Route('managed-mycount-prod', 'mycount-prod.lab.osoyalce.com', 30445))
+    proxy = host.root / G.PROXY_CONFIG
+    proxy.write_text(HAProxy.configuration('gateway.example', host.root / G.PEM, routes,
+                     standard_https=True, wait_for_checks=True, proxy_v2_route=routes[1],
+                     worker_routes=(routes[2],)))
+    calls.clear()
+    return proxy
+
+
+def test_managed_gateway_survives_repeated_upgrade(deployment):
+    installation, host, calls = deployment
+    proxy = managed_gateway(deployment)
+    expected = proxy.read_bytes()
+    installation.apply('upgrade', check=True)
+    assert not any(cmd[0] == 'systemctl' for cmd in calls)
+    assert host.gateway_files[G.PROXY_CONFIG] == expected == proxy.read_bytes()
+    for _ in range(2):
+        installation.apply('upgrade')
+        assert proxy.read_bytes() == expected
+        constants = (installation.destination / installation.version_file).read_text()
+        assert '("Gateway HTTPS", "192.168.0.10", 443)' in constants
+        assert '("Gateway readiness", "127.0.0.1", 9443)' in constants
+
+
+@pytest.mark.parametrize('change', ['withdrawn', 'unknown', 'competing', 'missing'])
+def test_managed_gateway_refuses_unreviewed_replacement_before_stop(deployment, change):
+    installation, host, calls = deployment
+    proxy = managed_gateway(deployment)
+    if change == 'missing':
+        proxy.unlink()
+    elif change == 'competing':
+        (installation.checkout / 'applications/shop.json').write_text(json.dumps({
+            'version': 2, 'application': 'shop', 'load_balancing': {
+                'enabled': True, 'hostname': 'shop.example', 'node_port': 30449}}))
+    elif change == 'withdrawn':
+        proxy.write_text(proxy.read_text().replace(' send-proxy-v2', ''))
+    else:
+        proxy.write_text(proxy.read_text().replace('30445', '30446'))
+    before = proxy.read_bytes() if proxy.exists() else None
+    marker = installation.destination / DInstallation.VERSION_MARKER
+    marker.write_text('previous')
+    for check in (True, False):
+        with pytest.raises(ValueError, match='gateway'):
+            installation.apply('upgrade', check=check)
+        assert not any(cmd[0] == 'systemctl' for cmd in calls)
+        assert (proxy.read_bytes() if proxy.exists() else None) == before
+        assert marker.read_text() == 'previous'
 
 
 @pytest.mark.parametrize('broken', [G.OPENSSL, G.HAPROXY, G.KEEPALIVED])

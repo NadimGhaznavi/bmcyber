@@ -1,7 +1,16 @@
 # Container troubleshooting
 
-Publish a release on Sally with `scripts/publish-container.sh TAG`. Use
-the exact GitHub tag. Set `BMCONHUB_RECORDER` to the absolute executable
+Request publication through BMOps for the approved GitHub tag and environment.
+Use the project's approved BMOps skill. If unavailable, stop and report the
+gap. Give the operator the event ID if the request stalls or fails. Wait for
+a verified publication and match the repository, commit and digest before
+requesting a separately authorized rollout.
+
+## Operator checks on Sally
+
+Only the BMOps operator invokes `scripts/publish-container.sh` through the
+approval workflow. A direct push skips replication and inventory.
+Set `BMCONHUB_RECORDER` to the absolute executable
 path of BMConHub's `scripts/record-publication` with its Python environment
 active. Keep the existing publisher certificate, key, CA and writer
 credential in their private stores. Use the default recorder credential
@@ -15,7 +24,8 @@ file unless the site provides a configured recorder command.
 | Tests or build | Check the released test command, pinned inputs and target platform. The test copy is separate from the image context. |
 | Smoke test | Check the image entry point with the configured arguments, no network and a read-only root. |
 | Push | Inspect the release receipt and the registry manifest. Never overwrite an existing tag or invent a lost digest. |
-| Pull or record | Restore access to the registry or catalog and repeat the publication command. A matching receipt skips the build and push. |
+| Pull or record | Restore access to the registry or catalog and resume through BMOps. A matching receipt skips the build and push. |
+| Replication | Ask the operator to reconcile the recorded digest and verify both copies before rollout. |
 
 For a permission error, inspect file owners and modes in the image as
 well as the runtime UID. A normal checkout inside the private workspace
@@ -29,24 +39,9 @@ platform and timestamp in `build-inputs`, the Podman version and the digest
 against the catalog. A missing or conflicting receipt requires reconciliation
 with the original publication evidence. Report failures without secrets.
 
-## Resource troubleshooting
+## Deployment checks
 
-Run `scripts/verify-container.sh` as the resource owner without a DBA file.
-Check the ownership marker, configuration and data paths and credential
-delivery. Investigate failures before provisioning. This check preserves
-local settings and does not inspect live schemas, logins or grants.
-If `config` and `database` are both `null` in `container.json`, expect
-only credential delivery. An empty config object selects storage.
-Use `scripts/credentials.sh verify` to check delivery. The orchestrator
-rolls out the image independently.
-
-For a database, supply `--dba-file` with the private MariaDB client
-options file for provisioning and removal, including `--check`. Verify the CA, TLS 1.3, host
-identity, matching account sources and ownership markers.
-
-Stop writers and unmount separately. Review the removal plan with
-`scripts/deprovision-container.sh --check`. Ordinary deprovision
-preserves credentials. Preview permanent retirement with
-`scripts/deprovision-container.sh --decommission --check`. Without
-`--check` this requires project-name confirmation and revokes owned
-credentials last. Keep external issuers and shared infrastructure intact.
+Keep a record of the deployed digest and verify workload health after rollout.
+Use BMOps for infrastructure.
+For HTTPS verify the client route and certificate separately from issuance.
+For a database verify delivery and migration state. Retain data and access on removal.

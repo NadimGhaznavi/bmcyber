@@ -27,6 +27,7 @@ Use a substitute or isolated DevLog service and database for fixtures.
 Verify that no fixture appears in the daily report.
 
 Every completed task requires a description in the daily report.
+Omit routine comments about using DevLog to track the task.
 Use a descriptive commit or merge subject. For other work, supply the
 outcome on close. If unsupported, pause when work stops and report the
 pending task ID and intended description.

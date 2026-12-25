@@ -10,7 +10,7 @@ import tomllib
 import unittest
 
 
-BMFORGE_COMPONENT = {"id": "bmforge.testing", "spec_version": "0.2.0"}
+BMFORGE_COMPONENT = {"id": "bmforge.testing", "spec_version": "0.3.0"}
 LEVELS = ("unit", "integration", "system", "acceptance")
 
 
@@ -227,6 +227,13 @@ def execute(selected, procedures, full, review):
         raise ValueError("Duplicate unittest method IDs")
     for method in sorted(required - inventory):
         print("BLOCKED  Missing check", method)
+
+    if full:
+        used = {name for case in selected.values() for name in case["via"]}
+        for name in sorted(procedures.keys() - used):
+            print("REVIEW  Unused procedure", name)
+        for method in sorted(inventory - required):
+            print("REVIEW  Unmapped method", method)
 
     result = Observations()
     suite.run(result)

@@ -31,6 +31,10 @@ Start where the question arises.
   the specification. In a pin the command is `assets/test`. Leave pins
   intact. For read-only review of an adopted model, use
   `scripts/test --coverage --list`. Run `--coverage` only when authorized.
+- **Review the test environment.** Trace passing checks, fixtures, helpers,
+  CI setup and dependencies to current outcomes and owners. Investigate
+  unmapped methods and unused procedures. Record withdrawn requirements
+  or equivalent coverage before retirement. Retest without retired inputs.
 - **Evaluate.** Compare the plan with the actual run. Distinguish PASS,
   FAIL, BLOCKED and NOT RUN. For each gap, follow the evidence back to
   the earliest disagreement, including a faulty assertion or fixture.

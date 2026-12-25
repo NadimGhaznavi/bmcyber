@@ -31,6 +31,9 @@ project release tooling. Keep the review with the project.
 
 - Identify an obsolete implementation and a live callback. Remove only the
   obsolete path and demonstrate that the callback still works.
+- Challenge a passing test for a retired feature. Verify its disposition,
+  remove exclusive dependencies, preserve shared fixtures and demonstrate
+  the remaining failure check in the reduced environment.
 - Verify a corrected shortcut with a failing case and its passing rerun.
 - An iteration or a failed check leaves release blocked. A completed
   checkpoint applies only to its reviewed commit.

@@ -6,7 +6,7 @@
 
 ## Use case
 
-An operator selects a released tag and obtains a verified image digest. A publication that lacks a catalog record remains incomplete.
+An application owner needs a verified image of an approved release on both registries.
 
 [Analysis](#analysis) · [Design](#design) · [Artifacts](#artifacts) · [Acceptance](#acceptance)
 
@@ -16,17 +16,21 @@ The builder identifies the release and tests it. The registry stores the image. 
 
 ## Design
 
-Use `scripts/publish-container.sh` to publish the image. Verify the digest and receipt. The operator uses `scripts/provision-container.sh` and `scripts/deprovision-container.sh` for resources. The resource owner runs `scripts/verify-container.sh` to check the existing tree and credential delivery without DBA access. The orchestrator upgrades the workload.
+Request publication through BMOps for the approved tag. The BMOps operator
+invokes `scripts/publish-container.sh` and verifies both registry copies.
+Match the verified repository, commit and digest before requesting a
+separately authorized rollout.
 
 **Pinned references only** — [`container_tool.py`](../../../.agents/skills/bmforge-containerization/assets/scripts/container_tool.py) · [`container.md`](../../../.agents/skills/bmforge-containerization/assets/docs/container.md)
 
-For a stateless container, set both `config` and `database` to `null` in `container.json`. For MariaDB, match both manifests and grant access to one schema from each approved source.
-
 ## Acceptance
+
+If the service is unavailable, stop and report the gap. A pending or
+failed publication must never trigger a direct push or rollout.
 
 Check a plain copy of a tagged package, asset and executable without a default ACL. The non-root user must import, read and execute them offline on a read-only root. Verify the workspace, locks and receipts remain private.
 
-Exercise publication with fixtures. Simulate recorder failure and confirm a repeat verifies the receipt without rebuilding. For a stateless container, verify credential delivery without a resource tree. Reject missing or redirected paths, foreign markers and delivery drift. Preserve edited settings and check that verification never calls MariaDB or changes resources. Check retention on deprovision and removal only after confirmed decommission. For MariaDB, check TLS, grants and revocation for every declared source before schema removal.
+Exercise publication with fixtures. Simulate recorder failure and confirm a repeat verifies the receipt without rebuilding. Verify that publication has no infrastructure side effects.
 
 **Evidence** — Not run. Link tests and record the revision and observed results.
 

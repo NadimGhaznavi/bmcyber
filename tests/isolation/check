@@ -1,0 +1,15 @@
+#!/bin/bash
+# All changes live inside an ephemeral user/network namespace.
+set -euo pipefail
+cd "$(dirname "$0")"
+exec unshare --user --map-root-user --net /bin/bash -eu -c '
+ip link set lo up
+for ip in 192.168.0.{10,101,176,122,201,202} 172.17.0.1; do
+    /usr/bin/ip address add "$ip/32" dev lo
+done
+for pass in 1 2; do
+    /usr/sbin/nft -D "lan=\"eth0\"" -f gateway.nft
+    python3 -B paths.py
+done
+python3 -B ingress.py
+'
