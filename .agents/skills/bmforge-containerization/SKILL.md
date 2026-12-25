@@ -1,6 +1,6 @@
 ---
 name: bmforge-containerization
-description: Prepare a release image for BMConHub using Podman and the pinned publication scripts.
+description: Prepare a release image and request managed publication through BMOps.
 ---
 
 # Containerization
@@ -8,7 +8,7 @@ description: Prepare a release image for BMConHub using Podman and the pinned pu
 Apply [our Unified Process](references/usdp.md).
 Use the [deployment view](references/usdp/deployment.md) to distinguish a published image from a running workload.
 
-Read `references/specification.md` (bmforge.containerization 0.8.0),
+Read `references/specification.md` (bmforge.containerization 0.9.0),
 `references/engineering-contract.md` and the project's own instructions.
 Treat the bundled assets as the pinned implementation. Skill installation
 never authorizes publication, provisioning, removal or application edits.
@@ -24,8 +24,9 @@ never authorizes publication, provisioning, removal or application edits.
    root and `assets/docs/container.md` to `docs/container.md`. Customize only
    the recipe, runbook and application build inputs. Set the GitHub
    owner, repository and image inputs in `container.json`. Keep secrets out of
-   source, logs and build contexts. Select bmforge-bmops separately for
-   dev infrastructure and bmforge-credentials for non-database secrets.
+   source, logs and build contexts. For infrastructure, follow
+   [BMOps](references/engineering-contract.md#enterprise-it-services). Use
+   bmforge-credentials for separately delivered non-database secrets.
 3. Write the application's root `Containerfile` and `.containerignore`.
    Pin the base image by digest and dependencies by version and hash.
    Copy only required runtime files. Run as a non-root user. Match the
@@ -44,6 +45,14 @@ together from the new pin. Keep project settings and rerun the same checks.
 If a requirement exceeds this contract, bring it back to BMForge rather than
 adding per-project switches or a second publishing path.
 
-Use the existing BMConHub recorder CLI only. Do not edit BMConHub or copy
-its database client. Use `scripts/publish-container.sh` to publish an image.
-The orchestrator controls workloads. Preserve infrastructure and data on removal.
+## Request publication
+
+With approval, request publication through BMOps for the exact release tag.
+Follow the [publication contract](references/specification.md#request-publication)
+and the project's approved BMOps skill. Stop if the skill or service is
+unavailable. Only the BMOps operator invokes the publisher. A direct push
+bypasses replication and inventory.
+
+Wait for a verified publication matching the repository, commit and digest.
+Rollout needs separate authorization. Check the running workload and
+application health independently. Preserve infrastructure and data on removal.

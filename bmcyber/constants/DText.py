@@ -15,6 +15,7 @@ class DText(StrEnum):
     ENDPOINT_PATH = 'application.endpoint_path'
     ENDPOINT_RESERVED = 'application.endpoint_reserved'
     ENDPOINT_DUPLICATE = 'application.endpoint_duplicate'
+    GATEWAY_DRIFT = 'gateway.drift'
     INSTALL_DESCRIPTION = 'cli.install.description'
     INSTALL_CHECK_HELP = 'cli.install.check_help'
     INSTALL_ROOT_REQUIRED = 'cli.install.root_required'

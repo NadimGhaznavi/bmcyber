@@ -253,9 +253,12 @@ Leave uncertain nodes withdrawn and escalate to the operator.
 For an authorized disposable run use
 `tests/k3s/bmsandbox /opt/dev/bmsandbox`. The script checks the checkout's
 dev identity, uses context lab-islands and creates a new namespace with
-a temporary self-signed certificate, the smoke DaemonSet and paired clients.
-It creates no Service. It checks the TLS hostname and node response before
-and after an ordinary client's refusal or timeout on each same-node path.
+a temporary self-signed certificate, two separately selected DaemonSets and paired clients.
+It creates no Service. Each of five sources checks all three gateway nodes.
+Both roles must verify the control certificate, HTTP 200 and exact node
+identity on every path. Authorized clients must also pass all 15 protected
+paths before and after the 15 ordinary-client denials. A missing target,
+unexpected connection or failed positive check fails the run.
 The label selector is a test control within the disposable namespace.
 It cannot authenticate an operator. Never reuse this policy as a host guard.
 Confirm the reported namespace UID is gone after the run. If interrupted,

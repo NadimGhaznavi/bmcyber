@@ -17,8 +17,12 @@ ns=bmsandbox-gateway-${work##*.}
 ns=${ns,,}
 k() { kubectl --context lab-islands --request-timeout=90s -n "$ns" "$@"; }
 cleanup() {
-    if [[ -n ${uid:-} && $(k get namespace "$ns" -o jsonpath='{.metadata.uid}') == "$uid" ]]; then
-        k delete namespace "$ns" --timeout=80s || failed=1
+    if [[ -n ${uid:-} ]]; then
+        if [[ $(k get namespace "$ns" -o jsonpath='{.metadata.uid}') == "$uid" ]]; then
+            k delete namespace "$ns" --timeout=80s || failed=1
+        else
+            failed=1
+        fi
     fi
     rm -f "$work/key" "$work/cert"
     rmdir "$work"
@@ -49,8 +53,9 @@ k create secret tls smoke-tls --key="$work/key" --cert="$work/cert"
 k create configmap smoke-server --from-file="$here/server.py"
 # Use the same pinned image and restricted pod template. Exclude the NodePort.
 sed '/^---$/,$d' "$here/workload.yaml" | k create -f -
+sed '/^---$/,$d;s/^  name: smoke$/  name: control/;s/bmcyber-smoke/bmcyber-control/g' "$here/workload.yaml" | k create -f -
 image=$(k get ds smoke -o jsonpath='{.spec.template.spec.containers[0].image}')
-for node in paris kermit islands; do
+for node in paris kermit islands neuromancer wintermute; do
 for role in test-gateway ordinary-client; do
     k create -f - <<EOF
 apiVersion: v1
@@ -79,32 +84,43 @@ EOF
 done
 done
 k rollout status ds/smoke --timeout=80s
+k rollout status ds/control --timeout=80s
 k wait --for=condition=Ready pods --all --timeout=80s
 k get pod -o wide
 # Allow the cluster policy controller to observe both new client labels.
 sleep 15
 targets=$(k get pods -l app=bmcyber-smoke -o jsonpath='{range .items[*]}{.spec.nodeName}={.status.podIP}{" "}{end}')
+controls=$(k get pods -l app=bmcyber-control -o jsonpath='{range .items[*]}{.spec.nodeName}={.status.podIP}{" "}{end}')
 for role in test-gateway ordinary-client test-gateway; do
-    for node in paris kermit islands; do
-    k exec -i "$role-$node" -- python -IB - "$role" "$targets" "$node" "$(cat "$work/cert")" <<'PY'
+    for node in paris kermit islands neuromancer wintermute; do
+    k exec -i "$role-$node" -- python -IB - "$role" "$targets" "$controls" "$node" "$(cat "$work/cert")" <<'PY'
 import socket, ssl, sys
 from http.client import HTTPResponse
-role, targets, local, cert = sys.argv[1:]
-nodes = dict(pair.split('=') for pair in targets.split())
-if set(nodes) != {'paris', 'islands', 'kermit'}:
-    raise SystemExit('Unexpected placement')
+role, targets, controls, source, cert = sys.argv[1:]
+def destinations(items):
+    pairs = items.split()
+    nodes = dict(pair.split('=') for pair in pairs)
+    if len(pairs) != 3 or set(nodes) != {'paris', 'islands', 'kermit'}:
+        raise SystemExit('Unexpected placement')
+    return nodes
+
+protected = destinations(targets)
+control = destinations(controls)
+if len(set(protected.values()) | set(control.values())) != 6:
+    raise SystemExit('Duplicate destination')
 context = ssl.create_default_context(cadata=cert)
-def probe(node, ip):
-    print(role, node, flush=True)
+def probe(node, ip, group):
+    deny = group == 'protected' and role == 'ordinary-client'
+    print(source, role, group, node, flush=True)
     try:
         sock = socket.create_connection((ip, 8443), 3)
     except (TimeoutError, ConnectionRefusedError) as error:
-        if role != 'ordinary-client':
+        if not deny:
             raise
         print("DENIED", node, type(error).__name__)
         return
     with sock:
-        if role != 'test-gateway':
+        if deny:
             raise SystemExit('Unexpected direct connection to ' + node)
         with context.wrap_socket(sock, server_hostname='bmsandbox.test') as tls:
             tls.sendall(b'GET / HTTP/1.0\r\nHost: bmsandbox.test\r\n\r\n')
@@ -113,7 +129,9 @@ def probe(node, ip):
             if response.status != 200 or response.read() != (node + '\n').encode():
                 raise SystemExit('Wrong identity')
             print('TLS OK', node)
-probe(local, nodes[local])
+for node in sorted(protected):
+    probe(node, control[node], 'control')
+    probe(node, protected[node], 'protected')
 PY
     done
 done

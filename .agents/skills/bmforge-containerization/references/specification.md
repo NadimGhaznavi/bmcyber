@@ -4,7 +4,7 @@ lang: en
 locale: en-US
 language_name: English
 component_id: "bmforge.containerization"
-spec_version: "0.8.0"
+spec_version: "0.9.0"
 spec_status: "draft"
 translation_key: bmforge-component-containerization
 ---
@@ -42,19 +42,31 @@ resolve any drift, then replace both scripts from the approved pin and test.
 Project-owned inputs stay separate. No dependency on an installed BMForge
 package, per-project forks or automatic upgrades.
 
+## Request publication
+
+With approval, application agents request publication through BMOps for
+the exact release tag and application environment. Follow the project's
+approved BMOps skill. If the skill or service is unavailable, stop and
+report the gap. Never push or synchronize images directly.
+
+Only the BMOps operator invokes the project publisher on Sally. The
+BMConHub receipt identifies the primary image. BMOps records the request,
+manages replication and verifies both copies. Check its verified publication
+against the expected repository, commit and immutable digest. A pending or
+failed request leaves the image ineligible. Report the event to the operator
+for reconciliation. Rollout requires separate authorization.
+
 ## Publish on Sally
 
-Use the existing BMConHub publisher identity and protected mTLS files under
+The BMOps approval workflow calls `scripts/publish-container.sh` with the
+reviewed tag. Use the existing BMConHub publisher identity and protected mTLS files under
 `~/.config/containers/certs.d/registry.lab.osoyalce.com/`. Set
 `BMCONHUB_RECORDER` once to the absolute executable path of the existing
 `scripts/record-publication` CLI with its dependencies on the publisher's
 interpreter path. Use its provisioned writer credential. The default file
 is `~/.config/bmconhub/publisher.json`. Keep DBA credentials out of builds.
-Use trusted releases only. Run from the project with one command.
-
-```sh
-scripts/publish-container.sh v1.2.3
-```
+Keep registry and recorder access on Sally.
+The publisher performs these steps inside the approved workflow.
 
 1. Lock the repository and exact tag in Sally's BMConHub receipt directory.
    Clone the GitHub release tag into temporary build space. Verify the tag's
@@ -81,8 +93,8 @@ write access to the root-owned payload. No project ACL setup is required.
 Keep umask 0077 for the publisher, including lock and receipt creation.
 Keep credentials outside the context and preserve their private modes.
 
-A failed command exits nonzero. Repeating the command after a catalog outage
-uses the matching receipt in
+A failed command exits nonzero. After a catalog outage the operator
+resumes through BMOps. The publisher uses the matching receipt in
 `~/.local/state/bmconhub/publications/REPOSITORY/TAG/`, skips building and
 pushing and repeats verification and recording. Reconcile unknown existing
 tags, missing evidence or changed inputs manually. Never overwrite a tag.
@@ -90,8 +102,8 @@ tags, missing evidence or changed inputs manually. Never overwrite a tag.
 ## Deployment boundary
 
 The recipe accepts only the five publication fields above. The orchestrator
-controls rollout and removal. Select [BMOps]({{ site.baseurl }}{% link pages/component-bmops.md %}) for dev database requests,
-operator delivery and retained storage. Check workload health independently.
+controls rollout and removal. Consult [BMOps]({{ site.baseurl }}{% link pages/component-bmops.md %})
+for infrastructure. Check delivery and workload health independently.
 Keep infrastructure outside the image and application removal inventory.
 
 ## Approved runtime modules
@@ -117,5 +129,9 @@ Ask before extending the inventory.
    without a second build or push. Confirm that publication never provisions.
 4. Reject infrastructure fields before publication. Verify the release
    checks require only the publisher for the container distribution.
-5. Verify the live registry digest and catalog in an authorized environment.
-   Report local simulation separately from actual publication and rollout.
+5. Inspect a generated project offline. Its instructions, skill, runbook
+   and scenario must direct agents to BMOps. Withhold the service or
+   present a pending or failed request. Expect no direct publication or rollout.
+6. In an authorized environment check BMOps verification of both copies
+   and match the digest to the release and catalog. Report local simulation,
+   managed publication and observed rollout separately.

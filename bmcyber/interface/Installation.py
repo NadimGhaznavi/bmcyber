@@ -10,6 +10,7 @@ import subprocess
 
 from bmcyber.constants.DBMCyber import DBMCyber
 from bmcyber.constants.DApplication import DApplication
+from bmcyber.constants.DGateway import DGateway
 from bmcyber.constants.DInstallation import DInstallation, InstallationAction
 from bmcyber.interface.ServiceInstallation import ServiceInstallation
 
@@ -124,7 +125,15 @@ class Installation:
                 if (self.destination / name).exists():
                     raise ValueError(f"New managed file would overwrite an unowned file: {name}")
         self.preflight_venv(action)
-        self.host.preflight(action)
+        gateway_port = self.host.preflight(action)
+        if action != InstallationAction.UNINSTALL:
+            self.constants = (self.checkout / self.version_file).read_bytes()
+            if gateway_port == DGateway.HTTPS_PORT:
+                default = f'("Gateway HTTPS", "{DGateway.VIP}", {DGateway.PORT})'.encode()
+                actual = f'("Gateway HTTPS", "{DGateway.VIP}", {gateway_port})'.encode()
+                if self.constants.count(default) != 1:
+                    raise ValueError('Expected a unique gateway listener in CMDB constants')
+                self.constants = self.constants.replace(default, actual)
         return previous, current
 
     def venv_owned(self) -> bool:
@@ -282,7 +291,7 @@ class Installation:
         applications = self.destination / DApplication.DIRECTORY
         reject_symlinks(applications)
         applications.mkdir(exist_ok=True)
-        self.atomic_write(self.destination / self.version_file, (self.checkout / self.version_file).read_bytes())
+        self.atomic_write(self.destination / self.version_file, self.constants)
         self.prepare_python()
         self.host.configure()
         self.verify_python()

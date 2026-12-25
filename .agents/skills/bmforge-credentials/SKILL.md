@@ -25,7 +25,7 @@ an empty manifest and needs no credential infrastructure.
    realm and Kubernetes context before any live operation. Applications read
    the delivered files. Keep the provisioner's authority out of the workload.
    Declare only secret and external entries. Keep all MariaDB credentials
-   with infrastructure. Use bmforge-bmops for dev database access.
+   with [BMOps](references/engineering-contract.md#enterprise-it-services).
 4. Preserve credentials on removal. Native confirmed --decommission covers
    this manifest only. For containers use explicit single-key revocation.
    Check delivery with `scripts/credentials.sh verify`.

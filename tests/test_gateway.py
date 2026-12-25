@@ -40,10 +40,12 @@ def test_gateway_election_group_is_independent_and_symmetric():
     for node, (interface, src, priority) in G.NODES.items():
         probe = HAProxy.readiness('gateway.test')
         conf = Keepalived.configuration(node, probe)
+        vip_lines = conf.split('virtual_ipaddress {')[1].split('}')[0].strip().splitlines()
+        assert vip_lines == [f'{G.VIP}/32 dev {interface} preferred_lft 0']
         peers = conf.split('unicast_peer {')[1].split('}')[0].split()
         assert len(peers) == 2 and set(peers) == addresses - {src}
         for required in (f'unicast_src_ip {src}', f'priority {priority}', f'virtual_router_id {G.VRID}',
-                         f'{G.VIP}/32 dev {interface}', 'state BACKUP', 'nopreempt', 'check_unicast_src',
+                         'state BACKUP', 'nopreempt', 'check_unicast_src',
                          'track_src_ip', 'unicast_fault_no_peer', 'init_fail', 'weight 0', probe):
             assert required in conf
         assert 'LAB_DB' not in conf and '192.168.0.50' not in conf
@@ -55,3 +57,57 @@ def test_standard_https_keeps_probe_private():
     binds = [line.strip() for line in config.splitlines() if line.strip().startswith('bind ')]
     assert binds == ['bind 127.0.0.1:9443 ssl crt /tmp/test.pem strict-sni',
                      'bind 192.168.0.10:443 transparent']
+
+
+def test_managed_startup_waits_for_every_verified_pool_member():
+    from bmcyber.entity.Applications import Route
+
+    route = Route('managed-reccity-dev', 'rec-city.lab.osoyalce.com', 30443)
+    config = HAProxy.configuration('gateway.test', '/tmp/ready.pem', [route],
+                                   standard_https=True, wait_for_checks=True)
+    servers = [line for line in config.splitlines() if line.strip().startswith('server ')]
+    assert len(servers) == len(G.NODES)
+    for line in servers:
+        assert 'check-ssl check-sni rec-city.lab.osoyalce.com verify required' in line
+        assert line.endswith('fall 1 rise 2 init-state fully-down')
+
+
+def test_proxy_protocol_is_scoped_to_reviewed_internal_route():
+    from dataclasses import replace
+    from bmcyber.entity.Applications import Route
+
+    selected = Route('managed-mycount-dev', 'mycount-stage.lab.osoyalce.com', 30444)
+    other = Route('managed-reccity-dev', 'rec-city.lab.osoyalce.com', 30443)
+    args = ('gateway.test', '/tmp/ready.pem', [selected, other])
+    assert 'send-proxy' not in HAProxy.configuration(*args)
+    config = HAProxy.configuration(*args, proxy_v2_route=selected)
+    servers = [line for line in config.splitlines() if 'send-proxy' in line]
+    assert len(servers) == len(G.WORKERS) == 2
+    assert {s.split()[2] for s in servers} == {'192.168.0.239:30444', '192.168.0.106:30444'}
+    assert config.count(':30443 check ') == len(G.NODES)
+    assert all(':30444 ' in line and line.endswith(' send-proxy-v2') for line in servers)
+    with pytest.raises(ValueError):
+        HAProxy.configuration(*args, proxy_v2_route=replace(selected, node_port=30445))
+    public = replace(selected, public=True)
+    with pytest.raises(ValueError):
+        HAProxy.configuration('gateway.test', '/tmp/ready.pem', [public], proxy_v2_route=public)
+
+
+def test_authenticated_origin_uses_local_workers_without_a_proxy_preface():
+    from dataclasses import replace
+    from bmcyber.entity.Applications import Route
+
+    origin = Route('managed-mycount-prod', 'mycount-prod.lab.osoyalce.com', 30445)
+    stage = Route('managed-mycount-dev', 'mycount-stage.lab.osoyalce.com', 30444)
+    args = ('gateway.test', '/tmp/ready.pem', [origin, stage])
+    config = HAProxy.configuration(*args, worker_routes=(origin,), proxy_v2_route=stage)
+    servers = [s for s in config.splitlines() if ':30445 check ' in s]
+    assert len(servers) == 2
+    assert {s.split()[1] for s in servers} == set(G.WORKERS)
+    assert all('send-proxy' not in s and 'verifyhost ' + origin.hostname in s for s in servers)
+    assert config.count('send-proxy-v2') == 2
+    with pytest.raises(ValueError):
+        HAProxy.configuration(*args, worker_routes=(replace(origin, node_port=30446),))
+    public = replace(origin, public=True)
+    with pytest.raises(ValueError):
+        HAProxy.configuration('gateway.test', '/tmp/ready.pem', [public], worker_routes=(public,))

@@ -52,7 +52,7 @@ publisher credentials, the DBA's login or the Kerberos identity used to provisio
 
 ## Database boundary
 
-[BMOps]({{ site.baseurl }}{% link pages/component-bmops.md %}) and infrastructure operators own database passwords, delivery,
+[BMOps]({{ site.baseurl }}{% link pages/component-bmops.md %}) owns database passwords, delivery,
 source policy, grants and retirement. Never declare those credentials here,
 including as external secrets. Reject database entries and DBA options
 before any provider calls. Preserve database access on decommission.

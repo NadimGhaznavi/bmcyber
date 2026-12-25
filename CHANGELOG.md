@@ -4,12 +4,31 @@
 
 ### Summary
 
-Operators can stage, approve and inspect BMOps route revisions while
-preserving existing registrations. The BMOps client verified a BMSandbox
-route in isolation. Live gateway acceptance remains open.
+Operators can stage, approve and inspect BMOps route revisions. Upgrades
+preserve the reviewed three-route HTTPS gateway and stop before shutdown
+on an unknown configuration. Live failover and rollout checks remain open.
+See the [Jackfish review](docs/up/jackfish.md).
+
+### Fixed
+
+- Preserve the reviewed VIP 443 listener, backend checks and deployed CMDB
+  port across repeated upgrades. Test missing, modified and conflicting
+  routes. Keep new gateways and loopback readiness on 9443.
+- Start managed HAProxy 3.4.9 backends down until their checks pass.
+- Request `preferred_lft 0` on all three gateway candidates and check the
+  generated and upgraded files. Operators still need to verify the live flag.
 
 ### Added
 
+- Select local worker targets independently of PROXY v2 for the authenticated MyCount production origin. Reject unregistered and public selections.
+
+- Permit the operator to select one exact internal route for PROXY v2 in a staged MyCount handoff. Target both workers directly for the local Service policy. Keep RecCity passthrough unchanged.
+
+- Compare protected and control traffic from every K3s node in the private
+  BMSandbox rehearsal. Require node identity checks around denied paths.
+
+- Document the BMOps Flannel correction, gateway upgrade risk and remaining
+  acceptance work in the [coordination handoff](session.md).
 - Exercise the BMOps HTTPS client against a disposable managed route on
   port 443, including wrong responses, stale certificates and withdrawal (#4).
 - Hold route reservations after interrupted activation until every gateway
@@ -29,9 +48,9 @@ route in isolation. Live gateway acceptance remains open.
 
 ### Changed
 
-- Refresh the project-local BMForge manager and skills to `25574794dee6`.
-  The containerization skill drops three provisioning and verification
-  templates. BMCyber's own deployment scripts are unchanged.
+- Update the local manager and all 15 BMForge skills to v0.39.3
+  (`9ffb5cec0bc3`). Align the scenario links and document how to
+  distinguish the managed listener from the default during upgrades.
 
 ## [0.5.1] - 2026-12-23 @ 06:22
 

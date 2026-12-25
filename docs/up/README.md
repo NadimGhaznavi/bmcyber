@@ -1,5 +1,7 @@
 # BMCyber scenarios
 
+[Jackfish 0.5.2 release review](jackfish.md) covers gateway upgrades, managed routing and open operator checks.
+
 - [VIP failover](components/keepalived.md), [test plan](components/testing.md) and [iteration review](components/checkpoint.md) cover the K3s gateway.
 
 - [Containerized application boundary](components/containerization.md) describes what K3s provides to the native gateway.

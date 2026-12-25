@@ -45,8 +45,9 @@ def prepare(host, routes=()):
     host.command(G.OPENSSL, 'verify', '-purpose', 'sslserver', '-verify_hostname', name,
                  '-untrusted', str(pem), str(pem))
     probe = HAProxy.readiness(name)
+    proxy, port = host.gateway_proxy(name, pem, routes)
     files = {
-        G.PROXY_CONFIG: HAProxy.configuration(name, pem, routes).encode(),
+        G.PROXY_CONFIG: proxy,
         G.VRRP_CONFIG: Keepalived.configuration(node, probe).encode(),
     }
     for unit in G.UNITS:
@@ -54,4 +55,4 @@ def prepare(host, routes=()):
         files[f'etc/systemd/system/{unit}'] = template.replace('__PROBE__', probe).encode()
     validate_native(host.run, G.HAPROXY, '-c', files[G.PROXY_CONFIG])
     validate_native(host.run, G.KEEPALIVED, '--config-test', files[G.VRRP_CONFIG])
-    return files
+    return files, port

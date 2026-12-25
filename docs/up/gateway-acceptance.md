@@ -2,6 +2,9 @@
 
 [Scenario](gateway.md) · [Operator procedure](../../tests/k3s/README.md) · [Issue 3](https://github.com/NadimGhaznavi/bmcyber/issues/3)
 
+See the [Jackfish review](jackfish.md) for the subsequent three-route
+upgrade check and address observations.
+
 ## Offline review
 
 Base `cc9235f3385daf66244177bc1d282446fdce7984` with the working-tree
@@ -240,3 +243,33 @@ addresses. This procedure does not move the VIP. The previously recorded
 live handovers do not establish 443 takeover, reboot persistence, total
 withdrawal, partition recovery or absence of duplicate owners. Keep
 issue 3 open pending the approved G1–G6 exercise.
+
+## RecCity startup interlock · 25 December 2026
+
+On each of Islands, Kermit and Paris the operator started the native 3.4.9
+binary in a disposable network namespace with a separate TLS check port.
+With the ClientHello held unanswered, the client connection closed and
+the listening data endpoint received no connection. Use standard_https
+and wait_for_checks together for the reviewed managed candidate. This
+adds init-state fully-down to each member. Reject unsupported builds at
+native validation. Keep the previous 3.0.11 observation for comparison.
+This does not establish live handover or survival of a reboot.
+
+The operator reserved reccity-dev on 30443, internal only, then approved
+the exact disabled candidate and rendered desired revision 2. Apache and
+gateway candidates passed native checks. Islands, Kermit and Paris each
+kept IPA 200 on both loopbacks, the fixed LAN address and all four current
+global IPv6 addresses, with local gateway readiness 204. Monitor address
+changes before restarting Apache. VIP 443 transferred to Kermit. Paris
+retained the database VIP. See the [lifetime discrepancy](components/keepalived.md).
+The native installer still defaults to VIP 9443. Preserve the operator
+candidate and reconcile it before any subsequent gateway upgrade.
+
+On the RecCity route, all nine gateway-to-NodePort paths passed while
+the HAProxy domain logged permission denied. With only 30443 added to
+http_port_t and haproxy_connect_any still off, BMOps completed activation.
+The operator verified each host's loaded listener, file, revision, local
+backend identity and VIP ownership. Revision 2 returned observed with
+Kermit owning the VIP. Fifteen workstation and worker NodePort attempts
+were denied. Unknown and missing SNI received no serving certificate.
+See BMOps UC-032 for both worker placements. The report is time-bound.

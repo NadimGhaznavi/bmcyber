@@ -98,12 +98,25 @@ Do not advance to the next host if a check fails.
 
 The service order is BMCyber, Fail2ban, `bmcyber-haproxy.service`, then
 `bmcyber-keepalived.service`. Stop withdraws the gateway VIP first and
-leaves the shared daemons running. HAProxy binds only the VIP and loopback
-on 9443. The VRRP instance checks local HTTPS every three seconds. It
+leaves the shared daemons running. New gateways bind the VIP on 9443.
+Loopback readiness always uses 9443. The VRRP instance checks local HTTPS
+every three seconds. It
 requires two successes for readiness and two failures for withdrawal.
 An eligible standby does not need the VIP. Recovery leaves an existing
 healthy owner in place.
 
+For an existing managed gateway, pause operator route changes during
+preflight and upgrade. Run `scripts/upgrade.sh --check` first. The installer
+recognizes the reviewed VIP 443 configuration only by a byte-for-byte
+match with the RecCity, MyCount staging and MyCount production render.
+Both installed and incoming checkout routes must be disabled. The deployed
+CMDB listener follows that selection. If the file is missing or differs
+from both the installed checkout render and the reviewed managed render,
+stop and reconcile it with the operator. Never delete the file to force
+a default or use an upgrade to activate a new route.
+
+Check the actual IPv4 deprecated flag and the fixed Flannel source on
+each owner after a transition, even when Keepalived accepts the file.
 On each host, check the following after rollout and after an approved reboot.
 
 ```sh

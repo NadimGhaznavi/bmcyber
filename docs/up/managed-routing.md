@@ -4,6 +4,9 @@
 
 ## UC-MANAGED-ROUTE
 
+The [Jackfish review](jackfish.md) defines the exact deployed route set
+that an upgrade can preserve. The exchange never installs it.
+
 A BMOps operator needs to submit one reviewed internal route, enable it
 after approval and later withdraw it without touching other services.
 BMCyber owns routing and VIP policy. BMOps supplies the dedicated Service,
@@ -225,3 +228,45 @@ activation and recovery, and exercise real DNS, all owners, an independent
 live route and private readiness with BMOps. Preserve the
 [Wintermute service contracts](wintermute.md) until their individual
 handoffs. The temporary isolated test does not migrate any existing site.
+
+## Internal MyCount staging · 25 December 2026
+
+The architect approved PROXY v2 for a trusted handoff to the MyCount
+terminator. The operator reserved mycount-dev at revision 1, disabled,
+on mycount-stage.lab.osoyalce.com and 30444. Keep the existing public
+name and the version 1 journal declaration reserved. No route request
+can set the PROXY flag. At rendering, the operator passes the reviewed
+internal Route as proxy_v2_route. Absence, a changed port or public
+scope prevents selection. Match the exact reviewed route and verify
+the isolating network policy, TLS backend checks and the private
+collector before activation. RecCity continues ordinary TLS passthrough.
+
+The BMOps terminator must check the actual peer before accepting the
+PROXY preface, then replace the visitor header with the reported client
+address. MyCount trusts that header only on its local backend. Keep the
+terminator and collector together with a loopback application listener.
+Do not forward the request over a shared application port.
+
+The internal Service uses externalTrafficPolicy Local so HAProxy can
+authenticate the gateway by its transport address. Only Wintermute and
+Neuromancer host the collector. The [renderer](../../bmcyber/interface/HAProxy.py)
+therefore uses [worker addresses](../../bmcyber/constants/DGateway.py)
+for this handoff. Using the three control-plane addresses would leave
+the Service without a local endpoint. The [pool test](../../tests/test_gateway.py)
+checks both address sets. The isolated BMSandbox proxy test verified
+header replacement and direct denial. The native suite passed 244 cases
+with the opt-in bridge skipped. See the BMOps Wintermute record for
+deployment observations. A desired revision alone cannot establish health.
+
+### UC-MANAGED-ROUTE · Authenticated production origin
+
+The architect approved a temporary public listener on Wintermute while
+BMOps moves the production collector. Route mycount-prod.lab.osoyalce.com
+internally to worker-local port 30445. The edge overwrites the visitor
+header and presents a dedicated client certificate. The terminator
+requires its exact verified leaf for every HTTP request. An anonymous
+gateway probe only verifies TLS. A second PROXY preface would identify
+the edge and interfere with client authentication. The operator selects
+the reviewed production route in worker_routes. Keep proxy_v2_route
+limited to the staging route. Check [both pools](../../tests/test_gateway.py)
+and the BMOps production record before any public change.
