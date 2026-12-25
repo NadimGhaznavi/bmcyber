@@ -43,7 +43,7 @@ A claimed owner grants no permission. A trusted operator must bind the
 request to the authorized owner and check conflicts with all declarations,
 including disabled ones and the gateway readiness name.
 
-### Lifecycle to implement
+### Lifecycle contract
 
 | Operation | Required state | Outcome |
 | --- | --- | --- |
@@ -111,3 +111,38 @@ routes. Only move ownership in the agreed window. Repeat as owner from
 an independent LAN client. On failure withdraw the 443 candidate before
 restoring Apache wildcard bindings, restore VIP 9443, and repeat both
 baseline checks. Keep forwarding off throughout.
+
+## Iteration 5 · Desired route exchange
+
+Run `python3 -m bmcyber.managed exchange DIR` with the same JSON Lines
+input. Use a dedicated operator account with an owner-only (0700) directory
+on local storage. The operator supplies requests for the owner bound to
+that directory. Never give a requester shell or write access to this
+directory. Use one registry for the entire gateway inventory. This CLI
+accepts reviewed files locally and does not authenticate remote users.
+
+Initialize a **new** test directory once with these two files. Never reset
+a registry to resolve a failed request.
+
+- `registry.json` contains `{"version":1,"routes":{}}`.
+- `policy.json` contains `{"owner":"bmops","reserved_names":["gateway.test","legacy.test"],"approvals":{}}`.
+
+Include the actual readiness name and all names still served outside
+the checkout in reserved_names. Use the reviewed checkout on the operator
+host. Even disabled declarations reserve names and ports. Before migrating
+a service such as MyCount or Axel/live, test under a separate temporary
+name. Inventory its actual frontend and journal rules. Require a reviewed
+cutover and rollback plan before releasing a reservation. Never delete a
+journal policy to free a hostname.
+
+Submit register alone. Review the returned disabled candidate. To authorize
+activation set approvals[resource_id] to an object containing that exact
+candidate under `candidate` and its desired_revision under `expected_revision`.
+Publish policy atomically between calls. Submit activate with that revision.
+Read status desired as operator intent only. No reload, DNS or K3s change
+occurs. Do not release a retired route's allocation on the cluster without
+checking all gateways. For inspect use the last known revision, or 0.
+On lock contention or uncertain completion inspect before retry. The last
+identical write returns its existing revision. Earlier writes are stale.
+The [lifecycle tests](../../tests/test_managed.py) cover authorization,
+conflicts, lost replies, retirement and operator directory permissions.

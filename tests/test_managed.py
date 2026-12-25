@@ -44,3 +44,76 @@ def test_json_lines():
     results = list(map(json.loads, proc.stdout.splitlines()))
     assert [r['operation'] for r in results[:-1]] == ['register', 'activate', 'inspect']
     assert results[-1]['error'] == 'invalid_request'
+
+
+@pytest.fixture
+def store(tmp_path):
+    tmp_path.chmod(0o700)
+    (tmp_path / 'registry.json').write_text('{"version":1,"routes":{}}')
+    policy = {'owner': 'bmops', 'reserved_names': ['gateway.test', 'legacy.test'], 'approvals': {}}
+    (tmp_path / 'policy.json').write_text(json.dumps(policy))
+    return tmp_path
+
+
+def submit(store, operation, revision, **overrides):
+    from bmcyber.activity.ManagedRoutes import exchange
+    data = dict(REGISTER, operation=operation, expected_revision=revision)
+    if operation not in ('register', 'validate', 'update'):
+        del data['route']
+    return exchange(store, Path(__file__).resolve().parents[1], dict(data, **overrides))
+
+
+def approve(store, result):
+    path = store / 'policy.json'
+    policy = json.loads(path.read_bytes())
+    policy['approvals']['bmsandbox-dev'] = {
+        'expected_revision': result['desired_revision'], 'candidate': result['candidate']}
+    path.write_text(json.dumps(policy))
+
+
+def test_lifecycle(store):
+    assert submit(store, 'validate', 0)['status'] == 'validated'
+    first = submit(store, 'register', 0)
+    assert first == submit(store, 'register', 0)
+    assert first['state'] == 'disabled'
+    with pytest.raises(ValueError, match='approval_required'):
+        submit(store, 'activate', 1)
+    approve(store, first)
+    active = submit(store, 'activate', 1)
+    assert active['candidate']['load_balancing']['enabled']
+    assert active == submit(store, 'inspect', 0)
+    with pytest.raises(ValueError, match='disable_first'):
+        submit(store, 'retire', 2)
+    assert submit(store, 'disable', 2)['state'] == 'disabled'
+    updated = submit(store, 'update', 3, route={'hostname': 'new.test', 'node_port': 31000})
+    assert updated['desired_revision'] == 4
+    with pytest.raises(ValueError, match='approval_required'):
+        submit(store, 'activate', 4)
+    assert submit(store, 'retire', 4)['state'] == 'retired'
+    with pytest.raises(ValueError, match='stale_revision'):
+        submit(store, 'register', 0)
+
+
+def test_migration_boundaries(store):
+    submit(store, 'register', 0)
+    before = (store / 'registry.json').read_bytes()
+    for hostname, port in [('count.osoyalce.com', 31000), ('legacy.test', 31000),
+                           ('GATEWAY.test', 31000), ('bmsandbox.test', 31000),
+                           ('other.test', 30443)]:
+        with pytest.raises(ValueError, match='route_conflict'):
+            submit(store, 'register', 0, resource_id='other',
+                   route={'hostname': hostname, 'node_port': port})
+    with pytest.raises(ValueError, match='foreign_owner'):
+        submit(store, 'inspect', 1, owner='other')
+    with pytest.raises(ValueError, match='stale_revision'):
+        submit(store, 'update', 0)
+    assert (store / 'registry.json').read_bytes() == before
+
+
+def test_store_permissions_and_lock(store):
+    from bmcyber.interface.RouteStore import locked
+    with locked(store), pytest.raises(BlockingIOError):
+        submit(store, 'register', 0)
+    store.chmod(0o755)
+    with pytest.raises(PermissionError):
+        submit(store, 'register', 0)

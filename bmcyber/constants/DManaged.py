@@ -23,3 +23,19 @@ class Managed:
     COMMON: Final = frozenset({'version', OPERATION, RESOURCE, OWNER, REVISION})
     CANDIDATE: Final = (Operation.VALIDATE, Operation.REGISTER, Operation.UPDATE)
     MAX_ID: Final = 48
+    POLICY: Final = 'policy.json'
+    REGISTRY: Final = 'registry.json'
+    ROUTES: Final = 'routes'
+    DESIRED: Final = 'desired_revision'
+    CANDIDATE_FIELD: Final = 'candidate'
+    STATE: Final = 'state'
+    LAST: Final = 'last_request'
+    APPROVALS: Final = 'approvals'
+    RESERVED: Final = 'reserved_names'
+    GATEWAYS: Final = 'gateways'
+
+
+class State(StrEnum):
+    DISABLED = 'disabled'
+    ENABLED = 'enabled'
+    RETIRED = 'retired'
