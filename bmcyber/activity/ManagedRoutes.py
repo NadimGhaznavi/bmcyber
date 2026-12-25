@@ -4,6 +4,7 @@ from bmcyber.constants.DManaged import Managed as M, Operation as Op, State
 from bmcyber.interface.Applications import fields, load
 from bmcyber.interface.Gateway import checked_name
 from bmcyber.interface.Managed import request
+from bmcyber.interface.RouteInspection import inspect
 from bmcyber.interface.RouteStore import locked, publish, read
 
 
@@ -92,5 +93,5 @@ def exchange(directory, checkout, data):
             result = change(action, data, old, candidate, policy)
             routes[resource] = result
             publish(directory, M.REGISTRY, {A.VERSION: M.VERSION, M.ROUTES: routes})
-        return {'status': 'desired', **{key: result[key] for key in
-                                       (M.DESIRED, M.STATE, M.CANDIDATE_FIELD)}}
+        summary = {key: result[key] for key in (M.DESIRED, M.STATE, M.CANDIDATE_FIELD)}
+        return {'status': 'desired', **inspect(directory, resource, result), **summary}

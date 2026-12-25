@@ -33,6 +33,7 @@ class Managed:
     APPROVALS: Final = 'approvals'
     RESERVED: Final = 'reserved_names'
     GATEWAYS: Final = 'gateways'
+    MAX_AGE: Final = 60
 
 
 class State(StrEnum):

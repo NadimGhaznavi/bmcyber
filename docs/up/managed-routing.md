@@ -146,3 +146,25 @@ On lock contention or uncertain completion inspect before retry. The last
 identical write returns its existing revision. Earlier writes are stale.
 The [lifecycle tests](../../tests/test_managed.py) cover authorization,
 conflicts, lost replies, retirement and operator directory permissions.
+
+## Iteration 6 · Operator observations
+
+The trusted operator supplies a fresh snapshot per gateway via atomic
+replacement of `RESOURCE.NODE.json` in the exchange directory. Each file
+has the following fields. Substitute the observed v2 declaration and
+current UTC epoch seconds. A null candidate produces drift for an existing
+route. Do not copy desired state into observations.
+
+```json
+{"resource_id":"bmsandbox-dev","node":"paris","observed_at":0,
+ "active_revision":2,"candidate":null,"listener":true,"vip_owner":true,"backend_tls":true}
+```
+
+Inspect compares these records with the reviewed revision. The operator
+must check actual loaded configuration, VIP ownership, listener and TLS
+before reporting. The proposed 60-second freshness limit assumes synchronized
+clocks. Unknown or expired data, drift, listener failure and missing TLS
+for an enabled route block acceptance. Require exactly one owner. The
+result `observed` describes operator reports only. Automatic host collection
+and application readiness remain separate. Follow the [Wintermute inventory](wintermute.md)
+when reviewing existing names and HTTP policy.

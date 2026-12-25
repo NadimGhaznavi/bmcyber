@@ -4,12 +4,15 @@
 
 ### Summary
 
-Operators can stage and approve BMOps route revisions while preserving
+Operators can stage, approve and inspect BMOps route revisions while preserving
 existing application registrations.
 Operators can test Apache coexistence, source restrictions and private TLS
 access in a disposable BMSandbox namespace.
 
 ### Added
+
+- Compare per-gateway operator evidence against desired routes and record
+  Wintermute Caddy dependencies for staged migration (#4).
 
 - Store internal route intent with revision checks, approval, retirement
   and reservations for services awaiting container migration (#4).

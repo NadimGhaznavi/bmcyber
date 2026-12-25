@@ -117,3 +117,34 @@ def test_store_permissions_and_lock(store):
     store.chmod(0o755)
     with pytest.raises(PermissionError):
         submit(store, 'register', 0)
+
+
+def observations(store, result):
+    import time
+    for node in result['gateways']:
+        path = store / f'bmsandbox-dev.{node}.json'
+        row = dict(resource_id='bmsandbox-dev', node=node, observed_at=int(time.time()),
+                   active_revision=result['desired_revision'], candidate=result['candidate'],
+                   listener=True, backend_tls=True, vip_owner=node == 'paris')
+        path.write_text(json.dumps(row))
+
+
+@pytest.mark.parametrize('change, expected', [
+    ({'observed_at': 0}, 'expired'), ({'active_revision': 0}, 'drift'),
+    ({'candidate': {}}, 'drift'), ({'node': 'paris'}, 'unobserved'),
+    ({'listener': False}, 'listener_down'), ({'backend_tls': None}, 'backend_unverified'),
+])
+def test_inspection(store, change, expected):
+    approve(store, submit(store, 'register', 0))
+    active = submit(store, 'activate', 1)
+    assert active['inspection'] == 'incomplete'
+    observations(store, active)
+    assert submit(store, 'inspect', 0)['inspection'] == 'observed'
+    path = store / 'bmsandbox-dev.kermit.json'
+    row = json.loads(path.read_bytes())
+    path.write_text(json.dumps(dict(row, vip_owner=True)))
+    assert submit(store, 'inspect', 0)['inspection'] == 'ownership_conflict'
+    path.write_text(json.dumps(dict(row, **change)))
+    seen = submit(store, 'inspect', 0)
+    assert seen['inspection'] == 'incomplete'
+    assert seen['gateways']['kermit']['error'] == expected

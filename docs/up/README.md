@@ -14,3 +14,5 @@
   covers the JSON handoff, NodePort exposure and native journal policies.
 - [UC-MANAGED-ROUTE, UC-ROUTE-INSPECTION and UC-ROUTE-RECOVERY](managed-routing.md)
   cover the BMOps operator exchange, serving state and interrupted changes.
+- [Wintermute migration](wintermute.md) records which existing Caddy
+  behaviours need explicit acceptance before retirement.
