@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-25 @ 08:34
+
 ### Summary
 
 Operators can stage, approve and inspect BMOps route revisions. Upgrades
