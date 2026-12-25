@@ -168,3 +168,26 @@ for an enabled route block acceptance. Require exactly one owner. The
 result `observed` describes operator reports only. Automatic host collection
 and application readiness remain separate. Follow the [Wintermute inventory](wintermute.md)
 when reviewing existing names and HTTP policy.
+
+## Iteration 7 · Interrupted changes
+
+1. After a timeout inspect the resource before any write. If the revision
+   already advanced, compare the recorded candidate to the request.
+   The same last request can be repeated without another increment.
+   Never overwrite a newer change or an unexpected owner.
+2. With a partial rollout, stop further changes. Preserve the last good
+   declarations and all independent routes. For an interrupted activation
+   request disable against the current desired revision. This restores
+   the disabled declaration with a fresh revision. The operator must
+   restore or withdraw on the actual hosts and verify them individually.
+3. Report the loaded disabled revision, listener health and ownership
+   on all three gateways. Until inspection agrees, exchange refuses
+   reactivation, update and retirement after disable. A failed restoration
+   leaves reservations intact. Keep the route blocked and escalate.
+4. To restore an earlier backend after verified withdrawal, submit the
+   saved name and port as a new update. Repeat review and approval.
+   Never rewind the registry. Recheck unrelated sites after recovery.
+
+The fixture injects failures before and after atomic replacement, a
+missing gateway acknowledgement and failed restoration. It tests
+operator reconciliation. It does not automate host reloads.

@@ -11,6 +11,9 @@ access in a disposable BMSandbox namespace.
 
 ### Added
 
+- Hold route reservations after interrupted activation until every gateway
+  reports the disabled revision. Test recovery after lost replies (#4).
+
 - Compare per-gateway operator evidence against desired routes and record
   Wintermute Caddy dependencies for staged migration (#4).
 

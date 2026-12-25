@@ -1,4 +1,6 @@
 """Reserve reviewed route identities. Publication here means desired state only."""
+import json
+
 from bmcyber.constants.DApplication import DApplication as A
 from bmcyber.constants.DManaged import Managed as M, Operation as Op, State
 from bmcyber.interface.Applications import fields, load
@@ -51,7 +53,7 @@ def change(action, data, old, candidate, policy):
     elif action == Op.ACTIVATE:
         approval = policy[M.APPROVALS].get(data[M.RESOURCE])
         expected = {M.REVISION: data[M.REVISION], M.CANDIDATE_FIELD: candidate}
-        if not approval or type(approval.get(M.REVISION)) is not int or approval != expected:
+        if json.dumps(approval, sort_keys=True) != json.dumps(expected, sort_keys=True):
             raise Refusal('approval_required')
         state = State.ENABLED
     elif action == Op.RETIRE:
@@ -91,6 +93,12 @@ def exchange(directory, checkout, data):
             if action == Op.VALIDATE:
                 return {'status': 'validated', M.CANDIDATE_FIELD: candidate}
             result = change(action, data, old, candidate, policy)
+            # Only the exact disabled revision can release a previously
+            # serving name or be used as the base for reactivation.
+            if old and old[M.LAST][M.OPERATION] == Op.DISABLE:
+                evidence = inspect(directory, resource, old)
+                if evidence['inspection'] != 'observed':
+                    raise Refusal('withdrawal_unverified')
             routes[resource] = result
             publish(directory, M.REGISTRY, {A.VERSION: M.VERSION, M.ROUTES: routes})
         summary = {key: result[key] for key in (M.DESIRED, M.STATE, M.CANDIDATE_FIELD)}

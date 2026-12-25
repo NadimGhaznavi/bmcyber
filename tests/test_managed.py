@@ -84,7 +84,9 @@ def test_lifecycle(store):
     assert active == submit(store, 'inspect', 0)
     with pytest.raises(ValueError, match='disable_first'):
         submit(store, 'retire', 2)
-    assert submit(store, 'disable', 2)['state'] == 'disabled'
+    disabled = submit(store, 'disable', 2)
+    assert disabled['state'] == 'disabled'
+    observations(store, disabled)
     updated = submit(store, 'update', 3, route={'hostname': 'new.test', 'node_port': 31000})
     assert updated['desired_revision'] == 4
     with pytest.raises(ValueError, match='approval_required'):
@@ -148,3 +150,55 @@ def test_inspection(store, change, expected):
     seen = submit(store, 'inspect', 0)
     assert seen['inspection'] == 'incomplete'
     assert seen['gateways']['kermit']['error'] == expected
+
+
+def test_interrupted_activation_and_restore(store):
+    other = submit(store, 'register', 0, resource_id='other',
+                   route={'hostname': 'second.test', 'node_port': 30444})
+    disabled = submit(store, 'register', 0)
+    approve(store, disabled)
+    active = submit(store, 'activate', 1)
+    observations(store, active)
+    (store / 'bmsandbox-dev.islands.json').unlink()
+    # Lost acknowledgement. Never increment or pretend all nodes switched.
+    retry = submit(store, 'activate', 1)
+    assert retry['desired_revision'] == 2 and retry['inspection'] == 'incomplete'
+    restore = submit(store, 'disable', 2)
+    assert restore['candidate'] == disabled['candidate']
+    for operation in ('update', 'retire'):
+        with pytest.raises(ValueError, match='withdrawal_unverified'):
+            submit(store, operation, 3)
+    with pytest.raises(ValueError, match='route_conflict'):
+        submit(store, 'register', 0, resource_id='replacement')
+    observations(store, restore)
+    assert submit(store, 'inspect', 0)['inspection'] == 'observed'
+    assert submit(store, 'retire', 3)['state'] == 'retired'
+    assert other == submit(store, 'inspect', 0, resource_id='other')
+
+
+def test_registry_write_failure_and_lost_reply(store, monkeypatch):
+    import os
+    from bmcyber.interface import RouteStore
+    before = (store / 'registry.json').read_bytes()
+    replace = os.replace
+
+    def interrupted(*args):
+        raise OSError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(RouteStore.os, 'replace', interrupted)
+        with pytest.raises(OSError):
+            submit(store, 'register', 0)
+    assert before == (store / 'registry.json').read_bytes()
+
+    def lost_reply(*args):
+        replace(*args)
+        raise OSError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(RouteStore.os, 'replace', lost_reply)
+        with pytest.raises(OSError):
+            submit(store, 'register', 0)
+    original = submit(store, 'inspect', 0)
+    assert original['desired_revision'] == 1
+    assert original == submit(store, 'register', 0)
