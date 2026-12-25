@@ -5,10 +5,13 @@
 ### Summary
 
 BMOps can preview an internal route offline before requesting activation.
-The project can again check all 15 pinned BMForge skills against upstream,
-including the revised containerization bundle.
+Operators can test source restrictions in isolation and check private TLS
+access in a disposable BMSandbox namespace.
 
 ### Added
+
+- Exercise a separate pre-NAT smoke policy in disposable network namespaces
+  and compare private pod access on the three gateway nodes (#3).
 
 - Add the managed route v1 preview, disabled v2 candidate and BMSandbox
   request examples for operator integration tests (#4).

@@ -197,3 +197,26 @@ For each case replace NOT RUN with PASS, FAIL or BLOCKED as warranted.
 Include expected versus observed results, timings, defects, fixes, regression
 tests, rerun revision and owner of unresolved checks. Leave the handoff
 unverified until the required live evidence has been reviewed.
+
+## Iteration 2 · BMSandbox private paths · 2026-12-25
+
+Development baseline bbf2183, BMSandbox c5b2d39, lab-islands.
+All five nodes Ready at preflight. [Private procedure](../../tests/k3s/README.md#bmsandbox-private-control).
+
+- **PASS local controls.** In namespace bmsandbox-gateway-df0dgfrerm
+  (UID c195b599-0d89-4b9f-9794-af86791d202e), each same-node test client on
+  Paris, Kermit and Islands verified the bmsandbox.test leaf and received
+  the expected identity. All three ordinary clients received TCP refusal.
+  All three positive controls then passed again. Namespace deleted.
+- **BLOCKED cross-node.** In earlier disposable runs Neuromancer reached
+  Kermit but timed out to Paris. Paris reached its local pod but timed
+  out to Kermit and Islands. The network operator needs to distinguish
+  pod network reachability and policy enforcement before relying on these
+  paths. No inference about live NodePort filtering follows from these tests.
+- **PASS isolated kernel test.** [Smoke policy](../../tests/isolation/README.md)
+  loaded twice. Local source checks and a separate veth peer verified
+  permitted and denied access with no active changes on cluster hosts.
+
+The five-node pre-NAT matrix, routed denied source, persistence across
+reboot and the remaining G1–G6 checks are open. No Service, shared
+listener, DNS, enrollment or host policy was changed.

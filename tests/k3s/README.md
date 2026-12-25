@@ -247,3 +247,17 @@ Leave uncertain nodes withdrawn and escalate to the operator.
   The workload owns TLS and HTTP authorization. Public access would expose
   the whole TLS service. Passthrough provides no trusted visitor IP to the
   application. Public rollout requires a separate decision.
+
+## BMSandbox private control
+
+For an authorized disposable run use
+`tests/k3s/bmsandbox /opt/dev/bmsandbox`. The script checks the checkout's
+dev identity, uses context lab-islands and creates a new namespace with
+a temporary self-signed certificate, the smoke DaemonSet and paired clients.
+It creates no Service. It checks the TLS hostname and node response before
+and after an ordinary client's refusal or timeout on each same-node path.
+The label selector is a test control within the disposable namespace.
+It cannot authenticate an operator. Never reuse this policy as a host guard.
+Confirm the reported namespace UID is gone after the run. If interrupted,
+check the UID before retiring only that namespace. The database enrollment
+is outside the test. A cross-node timeout is a separate finding.
