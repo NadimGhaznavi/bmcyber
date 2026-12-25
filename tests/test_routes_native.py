@@ -97,19 +97,41 @@ def test_native_k3s_passthrough(tmp_path, monkeypatch):
                 servers[app, node] = server
             routes.append(Route(app, host, port, public=app == 'files'))
 
-        config = HAProxy.configuration('gateway.test', certificates['gateway.test'], routes, standard_https=bool(coexist))
+        config = HAProxy.configuration('gateway.test', certificates['gateway.test'],
+                                       routes, standard_https=bool(coexist))
         config = config.replace(' transparent\n', '\n').replace(
             '    user haproxy\n    group haproxy', '    nbthread 1')
+        # A separate test pool sends its first TLS check to a socket that
+        # never answers. Its data endpoint is healthy and reports identity.
+        stall = stack.enter_context(socket.socket())
+        stall.bind(('127.0.0.3', 0))
+        stall.listen()
+        stall.settimeout(5)
+        config = config.replace('    use_backend app_shop ', '''    use_backend app_startup if { req.ssl_sni -i startup.test } { src 127.0.0.1 }
+    use_backend app_shop ''')
+        port = servers['shop', 'one'].server_port
+        config += f'''
+backend app_startup
+    server first 127.0.0.3:{port} check port {stall.getsockname()[1]} check-ssl check-sni shop.test verify required verifyhost shop.test ca-file {trust} inter 1s fall 1 rise 2
+'''
+
         path = tmp_path / 'haproxy.cfg'
         path.write_text(config)
         subprocess.run([binary, '-c', '-f', path], check=True, timeout=5)
         process = stack.enter_context(subprocess.Popen([binary, '-db', '-f', path]))
         stack.callback(process.terminate)
         eventually(lambda: request('gateway.test', address='127.0.0.1')[0] == 204)
+        # A trusted leaf with a mismatched hostname proves data reached
+        # the backend while its first check was still unanswered.
+        with stall.accept()[0] as check:
+            check.settimeout(2)
+            assert check.recv(1) == b'\x16'
+            with pytest.raises(ssl.SSLCertVerificationError, match='Hostname mismatch'):
+                request('startup.test')
+        eventually(lambda: startup_withdrawn(request))
         eventually(lambda: {request('shop.test') for _ in range(4)} ==
                    {(200, b'127.0.0.3'), (200, b'127.0.0.4')})
-        # HAProxy 3.0 initially treats servers as available until its first checks.
-        time.sleep(2)
+        eventually(lambda: request('files.test') == (200, b'127.0.0.3'))
         for _ in range(4):
             assert request('files.test', '127.0.0.5') == (200, b'127.0.0.3')
         for host, source in [('shop.test', '127.0.0.5'), ('gateway.test', '127.0.0.1'),
@@ -158,3 +180,13 @@ SSLCertificateKeyFile "{cert}.key"
     subprocess.run([apache, '-t', '-f', path], check=True, timeout=5)
     process = stack.enter_context(subprocess.Popen([apache, '-X', '-f', path]))
     stack.callback(process.terminate)
+
+
+def startup_withdrawn(request):
+    try:
+        request('startup.test')
+    except ssl.SSLCertVerificationError:
+        return False
+    except (ConnectionResetError, ssl.SSLEOFError):
+        return True
+    return False

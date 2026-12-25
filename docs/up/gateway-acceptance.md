@@ -220,3 +220,23 @@ All five nodes Ready at preflight. [Private procedure](../../tests/k3s/README.md
 The five-node pre-NAT matrix, routed denied source, persistence across
 reboot and the remaining G1–G6 checks are open. No Service, shared
 listener, DNS, enrollment or host policy was changed.
+
+## Iteration 4 · First check and independent pool
+
+**BLOCKED for unattended activation.** On HAProxy 3.0.11 the isolated
+[listener test](../../tests/test_routes_native.py) held a separate first
+TLS probe open after receiving the ClientHello. A fresh client reached
+the data server and correctly rejected its trusted but mismatched leaf.
+After probe failure HAProxy withdrew the server. This observation
+characterizes the tested version. It is unsafe to infer that startup
+waits for a verified backend. The candidate keyword `init-state` failed
+native validation on this build and was excluded. Require an independent
+activation interlock or a verified fail-closed startup mechanism before
+managed rollout. Recheck at every restart.
+
+**PASS in isolation.** After losing the full shop pool, local readiness,
+the independent files route and Apache remained available on separate
+addresses. This procedure does not move the VIP. The previously recorded
+live handovers do not establish 443 takeover, reboot persistence, total
+withdrawal, partition recovery or absence of duplicate owners. Keep
+issue 3 open pending the approved G1–G6 exercise.

@@ -10,6 +10,9 @@ access in a disposable BMSandbox namespace.
 
 ### Added
 
+- Measure startup forwarding while the first backend TLS check is pending
+  and verify withdrawal after failure in the native fixture (#3).
+
 - Rehearse a dedicated VIP 443 listener alongside host-specific Apache
   HTTPS without changing the installed gateway default (#4).
 
