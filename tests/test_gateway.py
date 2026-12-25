@@ -47,3 +47,11 @@ def test_gateway_election_group_is_independent_and_symmetric():
                          'track_src_ip', 'unicast_fault_no_peer', 'init_fail', 'weight 0', probe):
             assert required in conf
         assert 'LAB_DB' not in conf and '192.168.0.50' not in conf
+
+
+def test_standard_https_keeps_probe_private():
+    from bmcyber.interface import HAProxy
+    config = HAProxy.configuration('gateway.test', '/tmp/test.pem', standard_https=True)
+    binds = [line.strip() for line in config.splitlines() if line.strip().startswith('bind ')]
+    assert binds == ['bind 127.0.0.1:9443 ssl crt /tmp/test.pem strict-sni',
+                     'bind 192.168.0.10:443 transparent']

@@ -7,7 +7,8 @@ def readiness(name):
             f'--resolve {name}:{G.PORT}:127.0.0.1 https://{name}:{G.PORT}{G.READY_PATH}')
 
 
-def configuration(name, pem, routes=()):
+def configuration(name, pem, routes=(), *, standard_https=False):
+    listener = G.HTTPS_PORT if standard_https else G.PORT
     # Only the standby probe terminates locally. The VIP never holds an app key.
     frontend = f"""global
     user haproxy
@@ -32,7 +33,7 @@ frontend readiness
     http-request deny deny_status 403
 
 frontend gateway
-    bind {G.VIP}:{G.PORT} transparent
+    bind {G.VIP}:{listener} transparent
     tcp-request inspect-delay 5s
     tcp-request content accept if {{ req.ssl_hello_type 1 }}
     tcp-request content reject

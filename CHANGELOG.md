@@ -5,10 +5,13 @@
 ### Summary
 
 BMOps can preview an internal route offline before requesting activation.
-Operators can test source restrictions in isolation and check private TLS
+Operators can test Apache coexistence, source restrictions and private TLS
 access in a disposable BMSandbox namespace.
 
 ### Added
+
+- Rehearse a dedicated VIP 443 listener alongside host-specific Apache
+  HTTPS without changing the installed gateway default (#4).
 
 - Exercise a separate pre-NAT smoke policy in disposable network namespaces
   and compare private pod access on the three gateway nodes (#3).

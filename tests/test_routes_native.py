@@ -20,9 +20,10 @@ def test_native_k3s_passthrough(tmp_path, monkeypatch):
     binary = os.environ.get('BMCYBER_HAPROXY')
     if not binary:
         pytest.skip('Set BMCYBER_HAPROXY to a local HAProxy binary')
+    coexist = os.environ.get('BMCYBER_PRIVATE_APACHE')
     trust = tmp_path / 'ca.pem'
     certificates = {}
-    for host in ('gateway.test', 'shop.test', 'files.test'):
+    for host in ('gateway.test', 'shop.test', 'files.test', 'apache.test'):
         cert, key = tmp_path / host, tmp_path / (host + '.key')
         subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
                         '-keyout', key, '-out', cert, '-days', '1', '-subj', f'/CN={host}',
@@ -42,6 +43,9 @@ def test_native_k3s_passthrough(tmp_path, monkeypatch):
         probe.bind((G.VIP, 0))
         monkeypatch.setattr(G, 'PORT', probe.getsockname()[1])
 
+    if coexist:
+        monkeypatch.setattr(G, 'PORT', 9443)
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(200)
@@ -52,9 +56,10 @@ def test_native_k3s_passthrough(tmp_path, monkeypatch):
             pass
 
     def request(host, source='127.0.0.1', address=G.VIP):
-        with socket.create_connection((address, G.PORT), timeout=2, source_address=(source, 0)) as conn:
+        port = 443 if coexist and address != '127.0.0.1' else G.PORT
+        with socket.create_connection((address, port), timeout=2, source_address=(source, 0)) as conn:
             with context.wrap_socket(conn, server_hostname=host) as tls:
-                tls.sendall(f'GET /ready HTTP/1.1\r\nHost: {host}:{G.PORT}\r\nConnection: close\r\n\r\n'.encode())
+                tls.sendall(f'GET /ready HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\n\r\n'.encode())
                 with HTTPResponse(tls) as response:
                     response.begin()
                     return response.status, response.read()
@@ -71,6 +76,9 @@ def test_native_k3s_passthrough(tmp_path, monkeypatch):
         pytest.fail('gateway failed to converge')
 
     with ExitStack() as stack:
+        if coexist:
+            start_apache(stack, tmp_path, coexist, certificates['apache.test'])
+            eventually(lambda: request('apache.test', address='127.0.0.6') == (200, b'apache'))
         routes = []
         servers = {}
         for app in ('shop', 'files'):
@@ -89,7 +97,7 @@ def test_native_k3s_passthrough(tmp_path, monkeypatch):
                 servers[app, node] = server
             routes.append(Route(app, host, port, public=app == 'files'))
 
-        config = HAProxy.configuration('gateway.test', certificates['gateway.test'], routes)
+        config = HAProxy.configuration('gateway.test', certificates['gateway.test'], routes, standard_https=bool(coexist))
         config = config.replace(' transparent\n', '\n').replace(
             '    user haproxy\n    group haproxy', '    nbthread 1')
         path = tmp_path / 'haproxy.cfg'
@@ -119,3 +127,34 @@ def test_native_k3s_passthrough(tmp_path, monkeypatch):
             request('shop.test')
         assert request('gateway.test', address='127.0.0.1')[0] == 204
         assert request('files.test')[0] == 200
+
+        if coexist:
+            assert request('apache.test', address='127.0.0.6') == (200, b'apache')
+
+
+def start_apache(stack, root, apache, cert):
+    (root / 'www').mkdir()
+    (root / 'www/ready').write_bytes(b'apache')
+    path = root / 'apache.conf'
+    path.write_text(f'''ServerRoot "{root}"
+DefaultRuntimeDir "{root}"
+PidFile "{root}/apache.pid"
+ErrorLog /dev/stderr
+ServerName apache.test
+LoadModule mpm_event_module /usr/lib/apache2/modules/mod_mpm_event.so
+LoadModule ssl_module /usr/lib/apache2/modules/mod_ssl.so
+LoadModule authz_core_module /usr/lib/apache2/modules/mod_authz_core.so
+User #{os.getuid()}
+Group #{os.getgid()}
+Listen 127.0.0.6:443
+DocumentRoot "{root}/www"
+SSLEngine on
+SSLCertificateFile "{cert}"
+SSLCertificateKeyFile "{cert}.key"
+<Directory "{root}/www">
+    Require all granted
+</Directory>
+''')
+    subprocess.run([apache, '-t', '-f', path], check=True, timeout=5)
+    process = stack.enter_context(subprocess.Popen([apache, '-X', '-f', path]))
+    stack.callback(process.terminate)

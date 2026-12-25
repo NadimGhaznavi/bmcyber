@@ -85,3 +85,29 @@ Iteration 1 checks the offline wire format, disabled v2 loader compatibility,
 invalid types, unexpected fields and redaction in [tests](../../tests/test_managed.py).
 The three scenarios above describe the intended lifecycle. Live activation
 requires separate evidence for isolation, listener ownership and recovery.
+
+## Iteration 3 · Separate host and VIP listeners
+
+Decision for isolated testing: Apache listens on explicit host addresses.
+HAProxy binds the VIP on 443 and retains the local readiness listener on
+9443. The normal installation still uses VIP 9443. The renderer's
+`standard_https=True` is opt-in for a reviewed candidate only.
+
+[Listener rehearsal](../../tests/isolation/listeners) runs native Apache
+and HAProxy in a private network namespace on two loopback addresses.
+It requires Debian Apache modules and BMCYBER_HAPROXY if outside the
+standard path. The test verified Apache's TLS identity and bytes before
+and during gateway operation, two routed names, denied sources, missing
+and unknown names, independent readiness and pool failure. No live VIP,
+VRRP or SELinux behaviour is inferred.
+
+Before an authorized migration inventory Apache IPv4 and IPv6 listeners,
+virtual hosts and existing client names on all candidates. Stop if any
+site depends on the VIP. Back up the effective configuration. Validate
+the restricted Apache configuration and gateway candidate before changes.
+On one standby at a time, verify host TLS and existing sites after the
+listener change, then check the gateway, local readiness and independent
+routes. Only move ownership in the agreed window. Repeat as owner from
+an independent LAN client. On failure withdraw the 443 candidate before
+restoring Apache wildcard bindings, restore VIP 9443, and repeat both
+baseline checks. Keep forwarding off throughout.

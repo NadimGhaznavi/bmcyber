@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export BMCYBER_PRIVATE_APACHE=/usr/sbin/apache2
+export BMCYBER_HAPROXY=${BMCYBER_HAPROXY:-/usr/sbin/haproxy}
+exec unshare --user --map-root-user --net /bin/bash -eu -c '
+ip link set lo up
+echo 0 > /proc/sys/net/ipv4/ip_unprivileged_port_start
+exec unshare --user --map-user="$1" --map-group="$2" python3 -m pytest -qs tests/test_routes_native.py
+' listeners "$(id -u)" "$(id -g)"

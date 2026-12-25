@@ -4,6 +4,7 @@ from typing import Final
 
 class DGateway:
     VIP: Final[str] = '192.168.0.10'
+    HTTPS_PORT: Final[int] = 443
     PORT: Final[int] = 9443
     INTERNAL_NETWORK: Final = '192.168.0.0/24'
     CA_FILE: Final = '/etc/bmcyber/backend-ca.pem'
