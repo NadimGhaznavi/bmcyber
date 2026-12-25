@@ -12,6 +12,7 @@
   "application.endpoint_path": "Invalid path at endpoints[{index}]. Use an exact absolute path without a query, repeated slash or dot segment.",
   "application.endpoint_reserved": "The path {path} is reserved for internal checks.",
   "application.endpoint_duplicate": "Duplicate public endpoint {method} {path}.",
+  "gateway.drift": "Cannot reconcile the installed gateway with the reviewed routes. Check the HAProxy file and application declarations before upgrading.",
   "cli.install.description": "Install, upgrade or uninstall the BMCyber single-host service.",
   "cli.install.check_help": "Validate the operation without changing files.",
   "cli.install.root_required": "Run deployment as root; --check and --help do not require root.",

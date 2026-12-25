@@ -1,0 +1,3 @@
+{"version":1,"operation":"register","owner":"bmops","resource_id":"bmsandbox-dev","expected_revision":0,"route":{"hostname":"bmsandbox.test","node_port":30443}}
+{"version":1,"operation":"activate","owner":"bmops","resource_id":"bmsandbox-dev","expected_revision":1}
+{"version":1,"operation":"inspect","owner":"bmops","resource_id":"bmsandbox-dev","expected_revision":2}

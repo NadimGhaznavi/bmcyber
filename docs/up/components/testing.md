@@ -1,6 +1,6 @@
 # UC-TESTING · Evaluate an iteration
 
-[Project scenarios](../README.md) · [bmforge-testing](../../../.agents/skills/bmforge-testing/references/specification.md) `0.2.0` · [Pin](../../../.agents/bmforge/lock.json)
+[Project scenarios](../README.md) · [bmforge-testing](../../../.agents/skills/bmforge-testing/references/specification.md) `0.3.0` · [Pin](../../../.agents/bmforge/lock.json)
 
 The maintainer wants to test the path intended for rec-city-bm without
 depending on its release. Check two independent hostnames, backend TLS

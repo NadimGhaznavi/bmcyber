@@ -8,6 +8,13 @@ what happened to the schedule.
 
 ## Test case
 
+For [View route history](requirements.md#which-interactions-belong), give
+the dispatcher a route with a recorded move from 09:00 to 10:00. Request
+its history and check that both times appear in the right order. Make
+the same history unavailable and repeat the request. The dispatcher must
+see that history could not be retrieved. “No changes” would falsely
+claim that the application had checked.
+
 A case expresses a claim we can challenge. In [UC-07](requirements.md#scenario)
 the dispatcher opens 09:00, the driver records departure and the dispatcher
 requests 10:00. D-04 predicts a refusal and 09:00 for both readers.

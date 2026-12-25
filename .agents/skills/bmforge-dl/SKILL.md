@@ -67,6 +67,10 @@ turns until the work finishes. Write a short description naming the subject
 and the change, finding or blocker. Use it as the commit or merge subject
 unless the owner specified the message. Keep secrets out.
 
+Omit routine tracking comments such as “Also used DevLog” from task
+descriptions and commit or merge subjects. Mention DevLog only when
+it is relevant to the work or a blocker.
+
 Every completed task requires a description in DevLog. For work without
 a commit or merge, use `dl close "$description"`. Name the work and its
 outcome. Never submit a blank description or a status such as “Completed”.

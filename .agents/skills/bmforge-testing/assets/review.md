@@ -22,6 +22,15 @@ steps and observations agree.
 | Case and goal | Starting state and action | Expected observations and invariants | Procedure, fixtures and checks |
 | --- | --- | --- | --- |
 
+## Test environment review
+
+Which current outcome needs each test and its setup? Include passing tests,
+unmapped methods, unused procedures and shared dependencies. Group related
+items with the same owner and reason.
+
+| Checks and prerequisites | Outcome and owner | Keep, transfer or retire | Decision or equivalent evidence | Reduced environment result |
+| --- | --- | --- | --- | --- |
+
 ## Observations
 
 Name the actual revision or working tree, configuration, environment,

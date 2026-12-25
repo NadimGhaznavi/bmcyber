@@ -71,6 +71,10 @@ what blocked progress. Include an issue or version when it identifies
 the work. Keep secrets out. For an approved commit or merge, put that
 description in the Git subject. Respect any message the owner supplies.
 
+Omit routine tracking comments such as “Also used DevLog” from task
+descriptions and commit or merge subjects. Mention DevLog only when
+it is relevant to the work or a blocker.
+
 Every completed task requires a description in the daily report. For
 work without a commit or merge, supply a nonblank description naming
 the work and outcome. A status label or chat summary cannot satisfy this

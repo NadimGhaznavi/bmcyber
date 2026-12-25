@@ -51,7 +51,8 @@ namespace for these registrations. Keep credentials out of the files.
 - Use a unique DNS hostname and a unique integer NodePort from 30000
   through 32767, including for disabled registrations. Point internal DNS
   at the [gateway VIP]({{ site.baseurl }}{% link pages/installation.md %}#gateway).
-  Clients use HTTPS on port 9443. Each node address comes from the lab
+  Checkout registrations use port 9443. Keep them disabled on the managed
+  port 443 gateway. Each node address comes from the lab
   inventory. No application can supply arbitrary backend hosts.
 - With `enabled: true`, the TLS ClientHello must contain the registered
   name. The default permits connections from 192.168.0.0/24.

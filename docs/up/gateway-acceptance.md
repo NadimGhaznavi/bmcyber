@@ -2,6 +2,9 @@
 
 [Scenario](gateway.md) · [Operator procedure](../../tests/k3s/README.md) · [Issue 3](https://github.com/NadimGhaznavi/bmcyber/issues/3)
 
+See the [Jackfish review](jackfish.md) for the subsequent three-route
+upgrade check and address observations.
+
 ## Offline review
 
 Base `cc9235f3385daf66244177bc1d282446fdce7984` with the working-tree
@@ -197,3 +200,76 @@ For each case replace NOT RUN with PASS, FAIL or BLOCKED as warranted.
 Include expected versus observed results, timings, defects, fixes, regression
 tests, rerun revision and owner of unresolved checks. Leave the handoff
 unverified until the required live evidence has been reviewed.
+
+## Iteration 2 · BMSandbox private paths · 2026-12-25
+
+Development baseline bbf2183, BMSandbox c5b2d39, lab-islands.
+All five nodes Ready at preflight. [Private procedure](../../tests/k3s/README.md#bmsandbox-private-control).
+
+- **PASS local controls.** In namespace bmsandbox-gateway-df0dgfrerm
+  (UID c195b599-0d89-4b9f-9794-af86791d202e), each same-node test client on
+  Paris, Kermit and Islands verified the bmsandbox.test leaf and received
+  the expected identity. All three ordinary clients received TCP refusal.
+  All three positive controls then passed again. Namespace deleted.
+- **BLOCKED cross-node.** In earlier disposable runs Neuromancer reached
+  Kermit but timed out to Paris. Paris reached its local pod but timed
+  out to Kermit and Islands. The network operator needs to distinguish
+  pod network reachability and policy enforcement before relying on these
+  paths. No inference about live NodePort filtering follows from these tests.
+- **PASS isolated kernel test.** [Smoke policy](../../tests/isolation/README.md)
+  loaded twice. Local source checks and a separate veth peer verified
+  permitted and denied access with no active changes on cluster hosts.
+
+The five-node pre-NAT matrix, routed denied source, persistence across
+reboot and the remaining G1–G6 checks are open. No Service, shared
+listener, DNS, enrollment or host policy was changed.
+
+## Iteration 4 · First check and independent pool
+
+**BLOCKED for unattended activation.** On HAProxy 3.0.11 the isolated
+[listener test](../../tests/test_routes_native.py) held a separate first
+TLS probe open after receiving the ClientHello. A fresh client reached
+the data server and correctly rejected its trusted but mismatched leaf.
+After probe failure HAProxy withdrew the server. This observation
+characterizes the tested version. It is unsafe to infer that startup
+waits for a verified backend. The candidate keyword `init-state` failed
+native validation on this build and was excluded. Require an independent
+activation interlock or a verified fail-closed startup mechanism before
+managed rollout. Recheck at every restart.
+
+**PASS in isolation.** After losing the full shop pool, local readiness,
+the independent files route and Apache remained available on separate
+addresses. This procedure does not move the VIP. The previously recorded
+live handovers do not establish 443 takeover, reboot persistence, total
+withdrawal, partition recovery or absence of duplicate owners. Keep
+issue 3 open pending the approved G1–G6 exercise.
+
+## RecCity startup interlock · 25 December 2026
+
+On each of Islands, Kermit and Paris the operator started the native 3.4.9
+binary in a disposable network namespace with a separate TLS check port.
+With the ClientHello held unanswered, the client connection closed and
+the listening data endpoint received no connection. Use standard_https
+and wait_for_checks together for the reviewed managed candidate. This
+adds init-state fully-down to each member. Reject unsupported builds at
+native validation. Keep the previous 3.0.11 observation for comparison.
+This does not establish live handover or survival of a reboot.
+
+The operator reserved reccity-dev on 30443, internal only, then approved
+the exact disabled candidate and rendered desired revision 2. Apache and
+gateway candidates passed native checks. Islands, Kermit and Paris each
+kept IPA 200 on both loopbacks, the fixed LAN address and all four current
+global IPv6 addresses, with local gateway readiness 204. Monitor address
+changes before restarting Apache. VIP 443 transferred to Kermit. Paris
+retained the database VIP. See the [lifetime discrepancy](components/keepalived.md).
+The native installer still defaults to VIP 9443. Preserve the operator
+candidate and reconcile it before any subsequent gateway upgrade.
+
+On the RecCity route, all nine gateway-to-NodePort paths passed while
+the HAProxy domain logged permission denied. With only 30443 added to
+http_port_t and haproxy_connect_any still off, BMOps completed activation.
+The operator verified each host's loaded listener, file, revision, local
+backend identity and VIP ownership. Revision 2 returned observed with
+Kermit owning the VIP. Fifteen workstation and worker NodePort attempts
+were denied. Unknown and missing SNI received no serving certificate.
+See BMOps UC-032 for both worker placements. The report is time-bound.

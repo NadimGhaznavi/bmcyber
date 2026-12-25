@@ -1,6 +1,6 @@
 # Containerized application boundary
 
-[Project scenarios](../README.md) · [Containerization 0.7.0](../../../.agents/skills/bmforge-containerization/references/specification.md) · [Pin](../../../.agents/bmforge/lock.json)
+[Project scenarios](../README.md) · [Containerization 0.9.0](../../../.agents/skills/bmforge-containerization/references/specification.md) · [Pin](../../../.agents/bmforge/lock.json)
 
 The maintainer selected this skill to inform the gateway design. HAProxy
 and Keepalived run on the hosts. The applications they serve run in K3s.

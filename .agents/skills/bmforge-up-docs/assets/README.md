@@ -8,7 +8,8 @@ to the reason for a decision.
 
 ## Application goals
 
-Add one link per goal here, with the actor, expected outcome and review
+[Check which interactions belong](../../.agents/skills/bmforge-up-docs/references/usdp/requirements.md#which-interactions-belong)
+before creating a use case. Add one link per goal here, with the actor, expected outcome and review
 state. Group minor variations under the same goal. Keep open decisions
 beside the affected scenario.
 

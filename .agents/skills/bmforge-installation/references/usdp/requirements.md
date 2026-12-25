@@ -21,6 +21,33 @@ A route groups collections. Departure is an event in the life of a route.
 When the architect and agent use “departure” differently, a sentence in
 the project glossary can save an entire redesign.
 
+## Which interactions belong
+
+“Help me understand why the driver changed course.” Start with the work
+the dispatcher does. Which part has the architect assigned to the scheduling
+application? Try these questions in order, before assigning a use-case ID.
+
+1. **Does our system participate?** The dispatcher consults a separate
+   road closure service directly. Nothing passes through scheduling.
+   Exclude that interaction entirely. The dispatcher’s reason for asking
+   gives us context, but creates no scheduling requirement. If scheduling
+   itself exchanges information with the road service, that service can
+   be an actor in the interaction.
+2. **What does our system deliver?** Suppose the dispatcher requests a
+   route’s revision history. Scheduling shows the recorded changes or
+   explains that history is unavailable. Its responsibility ends there.
+   The dispatcher interprets the evidence. If the product should also
+   identify a cause, ask the architect what finding it must report and
+   when. Keep that idea a proposal until agreed.
+3. **Is the result useful on its own?** A dispatcher can return the next
+   morning just to **View route history**. Reading it completes a goal
+   even though no record changes. In a product that only shows a receipt
+   after rescheduling, keep the receipt in the rescheduling flow. Fetching
+   revisions is part of the [realization](analysis.md#use-case-realization).
+
+Check your choice against [two observable results](testing.md#test-case).
+If the only test is whether the dispatcher understands, revisit the scope.
+
 ## Use case
 
 A use case brings together the ways an actor pursues a goal across that
