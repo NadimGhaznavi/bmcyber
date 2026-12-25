@@ -47,6 +47,12 @@ def test_native_k3s_passthrough(tmp_path, monkeypatch):
         monkeypatch.setattr(G, 'PORT', 9443)
 
     class Handler(BaseHTTPRequestHandler):
+        def handle(self):
+            try:
+                super().handle()
+            except ConnectionError:
+                pass  # TLS checks may close before HTTP.
+
         def do_GET(self):
             self.send_response(200)
             self.end_headers()

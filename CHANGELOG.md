@@ -4,31 +4,26 @@
 
 ### Summary
 
-Operators can stage, approve and inspect BMOps route revisions while preserving
-existing application registrations.
-Operators can test Apache coexistence, source restrictions and private TLS
-access in a disposable BMSandbox namespace.
+Operators can stage, approve and inspect BMOps route revisions while
+preserving existing registrations. The BMOps client verified a BMSandbox
+route in isolation. Live gateway acceptance remains open.
 
 ### Added
 
+- Exercise the BMOps HTTPS client against a disposable managed route on
+  port 443, including wrong responses, stale certificates and withdrawal (#4).
 - Hold route reservations after interrupted activation until every gateway
   reports the disabled revision. Test recovery after lost replies (#4).
-
 - Compare per-gateway operator evidence against desired routes and record
   Wintermute Caddy dependencies for staged migration (#4).
-
 - Store internal route intent with revision checks, approval, retirement
   and reservations for services awaiting container migration (#4).
-
 - Measure startup forwarding while the first backend TLS check is pending
   and verify withdrawal after failure in the native fixture (#3).
-
 - Rehearse a dedicated VIP 443 listener alongside host-specific Apache
   HTTPS without changing the installed gateway default (#4).
-
 - Exercise a separate pre-NAT smoke policy in disposable network namespaces
   and compare private pod access on the three gateway nodes (#3).
-
 - Add the managed route v1 preview, disabled v2 candidate and BMSandbox
   request examples for operator integration tests (#4).
 

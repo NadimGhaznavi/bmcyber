@@ -191,3 +191,37 @@ when reviewing existing names and HTTP policy.
 The fixture injects failures before and after atomic replacement, a
 missing gateway acknowledgement and failed restoration. It tests
 operator reconciliation. It does not automate host reloads.
+
+## Iteration 8 · BMSandbox handoff · 2026-12-25
+
+**PASS for isolated client compatibility.** BMSandbox c5b2d39 supplied
+the dev identity. BMOps c749790 supplied the independent UC-032 client
+check. The [bridge test](../../tests/test_managed_bridge.py) staged a
+disabled registration through the CLI, approved it and rendered its
+candidate on a real private HAProxy 443 listener. A controlled resolver
+returned the private address. The client verified the serving leaf and
+exact response, rejected wrong bytes and a stale fingerprint, and could
+no longer obtain the application certificate after withdrawal. The test
+uses a disposable backend and separate readiness key. Repeat with:
+
+```sh
+BMCYBER_TEST_BMOPS=/opt/dev/bmops BMCYBER_TEST_SANDBOX=/opt/dev/bmsandbox \
+  tests/isolation/listeners
+```
+
+Requires the BMOps checkout's prepared .venv, Apache and HAProxy as above.
+The normal suite passed 242 tests with this opt-in case skipped. Both
+native listener tests passed in the private namespace.
+
+**BLOCKED for live adoption.** The lab catalog returned
+`service.invalid_request` for the BMSandbox manifest and the scope-only
+request. No catalog offer or permissions were established. BMOps must
+confirm client/server compatibility and availability of managed HTTPS.
+No enrollment changes were requested. No BMCyber release is certified.
+
+Before pinning a release, complete [gateway acceptance](gateway-acceptance.md),
+resolve startup forwarding and the cross-node failure, review host
+activation and recovery, and exercise real DNS, all owners, an independent
+live route and private readiness with BMOps. Preserve the
+[Wintermute service contracts](wintermute.md) until their individual
+handoffs. The temporary isolated test does not migrate any existing site.
