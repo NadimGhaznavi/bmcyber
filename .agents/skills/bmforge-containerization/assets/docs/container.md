@@ -29,24 +29,8 @@ platform and timestamp in `build-inputs`, the Podman version and the digest
 against the catalog. A missing or conflicting receipt requires reconciliation
 with the original publication evidence. Report failures without secrets.
 
-## Resource troubleshooting
+## Deployment checks
 
-Run `scripts/verify-container.sh` as the resource owner without a DBA file.
-Check the ownership marker, configuration and data paths and credential
-delivery. Investigate failures before provisioning. This check preserves
-local settings and does not inspect live schemas, logins or grants.
-If `config` and `database` are both `null` in `container.json`, expect
-only credential delivery. An empty config object selects storage.
-Use `scripts/credentials.sh verify` to check delivery. The orchestrator
-rolls out the image independently.
-
-For a database, supply `--dba-file` with the private MariaDB client
-options file for provisioning and removal, including `--check`. Verify the CA, TLS 1.3, host
-identity, matching account sources and ownership markers.
-
-Stop writers and unmount separately. Review the removal plan with
-`scripts/deprovision-container.sh --check`. Ordinary deprovision
-preserves credentials. Preview permanent retirement with
-`scripts/deprovision-container.sh --decommission --check`. Without
-`--check` this requires project-name confirmation and revokes owned
-credentials last. Keep external issuers and shared infrastructure intact.
+Keep a record of the deployed digest and verify workload health after rollout.
+For BMOps dev deployments ask the operator to inspect the enrollment and
+verify delivery and migration state. Retain data and access on removal.

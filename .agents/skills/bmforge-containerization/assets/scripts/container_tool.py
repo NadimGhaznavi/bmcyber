@@ -1,7 +1,6 @@
-"""Project-owned Podman publication and explicit resource management."""
+"""Project-owned Podman publication."""
 import argparse
 import fcntl
-import ipaddress
 import json
 import os
 from pathlib import Path
@@ -11,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-BMFORGE_COMPONENT = {"id": "bmforge.containerization", "spec_version": "0.7.0"}
+BMFORGE_COMPONENT = {"id": "bmforge.containerization", "spec_version": "0.8.0"}
 ROOT = Path(__file__).resolve().parent.parent
 REGISTRY = "registry.lab.osoyalce.com"
 RUNBOOK = "docs/container.md"
@@ -24,32 +23,6 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def account_hosts(hosts):
-    require(isinstance(hosts, list) and hosts, "Declare at least one MariaDB account_hosts entry")
-    networks = []
-    for host in hosts:
-        require(isinstance(host, str), "Expected an IPv4 address or network")
-        network = ipaddress.IPv4Network(host)
-        require(network.prefixlen and host in (str(network.network_address), network.with_netmask)
-                and not any(network.overlaps(other) for other in networks),
-                "Use distinct IPv4 addresses or disjoint networks with dotted netmasks")
-        networks.append(network)
-    return sorted(hosts)
-
-
-def database_client(host, dba_file):
-    require(dba_file and dba_file.is_absolute() and dba_file.resolve() == dba_file
-            and dba_file.is_file() and dba_file.stat().st_uid == os.geteuid()
-            and dba_file.stat().st_mode & 0o777 == 0o600, "Supply a private operator-owned --dba-file")
-    # Supply the CA explicitly so client defaults cannot select unverified TLS.
-    paths = re.findall(r"(?m)^[ \t]*ssl-ca[ \t]*=[ \t]*(/[^\r\n]+)", dba_file.read_text())
-    require(len(paths) == 1 and Path(paths[0].strip()).is_file(),
-            "Set ssl-ca to one absolute CA file in the DBA options")
-    return ["mariadb", f"--defaults-file={dba_file}", "--protocol=tcp", f"--host={host}",
-            "--port=3306", "--ssl", f"--ssl-ca={paths[0].strip()}", "--ssl-verify-server-cert",
-            "--tls-version=TLSv1.3", "--batch", "--skip-column-names"]
-
-
 def unique(pairs):
     result = dict(pairs)
     require(len(result) == len(pairs), "Duplicate manifest field")
@@ -58,7 +31,7 @@ def unique(pairs):
 
 def recipe(root):
     cfg = json.loads((root / "container.json").read_text(), object_pairs_hook=unique)
-    require(set(cfg) == {"project", "repository", "platform", "test", "smoke", "config", "database"},
+    require(set(cfg) == {"project", "repository", "platform", "test", "smoke"},
             "Use the documented container.json keys")
     require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", cfg["project"]),
             "Expected a GitHub owner/project")
@@ -68,18 +41,6 @@ def recipe(root):
     for key in ("test", "smoke"):
         require(isinstance(cfg[key], list) and cfg[key] and
                 all(isinstance(x, str) and x for x in cfg[key]), f"Invalid {key} argument list")
-    db = cfg["database"]
-    if cfg["config"] is None:
-        require(db is None, "A stateless container requires database: null")
-    else:
-        require(isinstance(cfg["config"], dict), "Expected a non-secret config object or null")
-    if db is not None:
-        require(set(db) == {"name", "host", "account_hosts"} and
-                re.fullmatch(r"[a-z][a-z0-9]{0,62}", db["name"]) and
-                db["name"] not in {"root", "mysql", "sys", "test"} and
-                re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", db["host"]),
-                "Expected a dedicated database, server and account_hosts")
-        db["account_hosts"] = account_hosts(db["account_hosts"])
     return cfg
 
 
@@ -168,171 +129,15 @@ def publish(local, tag, recorder):
         print(reference)
 
 
-def sql(client, statement):
-    # Keep SQL and all credentials out of the process argument list.
-    return subprocess.run(client, input=statement + ";\n", text=True, check=True,
-                          stdout=subprocess.PIPE, timeout=60).stdout.strip()
-
-
-def database_plan(db, dba, identity, remove, creating_login=False):
-    """Validate ownership before any change. Grant only after credential provisioning."""
-    client = database_client(db["host"], dba)
-    name = db["name"]
-    require(len(identity.encode()) <= 2048, "Database ownership marker exceeds 2048 bytes")
-    schema = sql(client, "SELECT DEFAULT_CHARACTER_SET_NAME, DEFAULT_COLLATION_NAME "
-                 f"FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='{name}'")
-    statements = []
-    marker = f"`{name}`.bmforge_owner"
-    if schema:
-        actual = sql(client, f"SELECT HEX(owner_id) FROM {marker}")
-        require(actual == identity.encode().hex().upper(), "Database ownership mismatch")
-        if not remove:
-            require(schema == "utf8mb4\tutf8mb4_unicode_ci", "Database collation mismatch")
-    elif not remove:
-        statements.extend([
-            f"CREATE DATABASE `{name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
-            f"CREATE TABLE {marker} (owner_id VARBINARY(2048) NOT NULL) "
-            "DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
-            f"INSERT INTO {marker} VALUES (UNHEX('{identity.encode().hex()}'))",
-        ])
-    for host in db["account_hosts"]:
-        account = f"'{name}'@'{host}'"
-        criteria = f"User='{name}' AND Host='{host}'"
-        grant = sql(client, f"SELECT 1 FROM mysql.db WHERE {criteria} AND Db='{name}'")
-        require(schema or not grant, "Unowned database grants exist")
-        if remove:
-            if grant:
-                statements.append(f"REVOKE ALL PRIVILEGES ON `{name}`.* FROM {account}")
-        else:
-            require(creating_login or sql(client, f"SELECT 1 FROM mysql.user WHERE {criteria} "
-                                         "AND ssl_type='ANY' AND plugin='mysql_native_password'") == "1",
-                    f"Missing TLS-required dedicated MariaDB login {account}")
-            statements.append(f"GRANT SELECT, INSERT, UPDATE, DELETE ON `{name}`.* TO {account}")
-    if remove and schema:
-        statements.append(f"DROP DATABASE `{name}`")
-    return client, statements
-
-
-def resources(cfg, action, dba_file, *, check):
-    remove = action == "deprovision"
-    repo, db = cfg["repository"], cfg["database"]
-    require(not dba_file or db, "Unexpected --dba-file without a database")
-    if cfg["config"] is None:
-        if check:
-            print("No persistent container resources")
-        return
-
-    root = Path.home() / ".local/share/bmcontainers" / repo
-    identity = json.dumps([cfg["project"], repo, db], sort_keys=True)
-    marker = root / ".bmforge-owner"
-    conf, data = root / "conf", root / "data"
-    settings = conf / f"{repo}.json"
-    require(root.resolve() == root and not root.is_symlink(), "Refusing redirected resource path")
-    if dba_file:
-        require(not dba_file.absolute().is_relative_to(root)
-                and not dba_file.resolve().is_relative_to(root),
-                "Credentials must live outside the provisioned tree")
-    if root.exists() or action == "verify":
-        require(root.is_dir(), f"Missing or invalid resource directory {root}")
-        require(marker.is_file() and not marker.is_symlink() and marker.read_text() == identity,
-                f"Unowned resource directory {root}")
-        if remove:
-            # A bind mount can share the parent device. Check mount points before rmtree.
-            target = str(root).replace("\\", "\\134").replace(" ", "\\040")
-            for line in Path("/proc/self/mountinfo").read_text().splitlines():
-                mount = line.split()[4]
-                require(mount != target and not mount.startswith(target + "/"),
-                        f"Unmount resources before removal: {mount}")
-        else:
-            for path in (conf, data, settings):
-                require(not path.is_symlink(), f"Refusing symlink {path}")
-            if action == "verify":
-                require(conf.is_dir() and data.is_dir() and settings.is_file(),
-                        f"Missing or invalid configuration or data path under {root}")
-                return
-            require(all(not path.exists() or path.is_dir() for path in (conf, data)) and
-                    (not settings.exists() or settings.is_file()), "Invalid configuration or data path")
-    if db:
-        client, statements = database_plan(db, dba_file, identity, remove, creating_login=check)
-        print(f"Database {db['name']} on {db['host']}")
-        for statement in statements:
-            print("  ", statement.split(" VALUES")[0])
-    print(f"{'Would ' if check else ''}{action} {root}", flush=True)
-    if check:
-        return
-    if db:
-        for statement in statements:
-            sql(client, statement)
-    if remove:
-        if root.exists():
-            shutil.rmtree(root)
-        return
-    if not root.exists():
-        root.mkdir(parents=True, mode=0o700)
-        marker.write_text(identity)
-    root.chmod(0o700)
-    for path in (conf, data):
-        path.mkdir(mode=0o700, exist_ok=True)
-        path.chmod(0o700)
-    if not settings.exists():
-        with settings.open("x") as stream:
-            json.dump(cfg["config"], stream, indent=2)
-            stream.write("\n")
-    settings.chmod(0o600)
-
-
-def manage_resources(cfg, args):
-    # Isolated Python omits the script directory. Load only the project's helper.
-    helper = ROOT / "scripts/credentials.py"
-    require(helper.is_file() and not helper.is_symlink(), "Expected project scripts/credentials.py")
-    sys.path.insert(0, str(helper.parent))
-    import credentials
-
-    require(cfg["repository"] == credentials.PROJECT, "Container repository and credential project differ")
-    if args.action == "verify":
-        resources(cfg, "verify", None, check=True)
-        credentials.prepare("verify", expected_database=cfg["database"])
-        print("Verified declared credential delivery and local container resources")
-        return
-    provision = args.action == "provision"
-    mode = "provision" if provision else "retain"
-    if args.decommission:
-        mode = "revoke"
-    resources(cfg, args.action, args.dba_file, check=True)
-    steps = credentials.prepare(mode, args.dba_file, expected_database=cfg["database"])
-    if args.check:
-        return
-    if args.decommission:
-        credentials.confirm("decommission")
-    if provision:
-        for apply in steps:
-            apply()
-    resources(cfg, args.action, args.dba_file, check=False)
-    if args.decommission:
-        for apply in steps:
-            apply()
-
-
 def main():
     parser = argparse.ArgumentParser()
     actions = parser.add_subparsers(dest="action", required=True)
     publisher = actions.add_parser("publish", help="Build and publish an existing GitHub release")
     publisher.add_argument("tag")
-    actions.add_parser("verify", help="Check existing resources and credential delivery without DBA access")
-    provision = actions.add_parser("provision", allow_abbrev=False)
-    provision.set_defaults(decommission=False)
-    deprovision = actions.add_parser("deprovision", allow_abbrev=False)
-    deprovision.add_argument("--decommission", action="store_true", help="Also retire owned credentials")
-    for action in (provision, deprovision):
-        action.add_argument("--check", action="store_true", help="Read-only preflight")
-        action.add_argument("--dba-file", type=Path, help="Private MariaDB client options")
     args = parser.parse_args()
     os.umask(0o077)
     cfg = recipe(ROOT)
-    if args.action == "publish":
-        publish(cfg, args.tag, os.getenv("BMCONHUB_RECORDER"))
-    else:
-        manage_resources(cfg, args)
+    publish(cfg, args.tag, os.getenv("BMCONHUB_RECORDER"))
 
 
 if __name__ == "__main__":

@@ -26,6 +26,12 @@ history and agreed outcomes, including work by other contributors. Apply
 authorized simplifications and repairs. Verify real callers before deleting
 code. Preserve unrelated edits and intentionally independent copies.
 
+Before release review the entire test environment with the same rigor.
+Trace even passing tests and their fixtures, helpers, services, setup and
+dependencies to current obligations. Follow **Review the test environment**
+in the specification. Record retirement evidence and verify the reduced
+environment before passing the candidate.
+
 Report what changed, what you retained and why, the checks run and any open
 decisions. Stop release preparation on missing evidence, unresolved blockers
 or failed required checks. After the full review passes, record the reviewed

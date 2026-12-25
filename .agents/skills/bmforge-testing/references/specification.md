@@ -5,7 +5,7 @@ locale: en-US
 language_name: English
 translation_key: bmforge-component-testing
 component_id: "bmforge.testing"
-spec_version: "0.2.0"
+spec_version: "0.3.0"
 spec_status: "draft"
 ---
 
@@ -62,6 +62,21 @@ Select regressions across levels by following changed files, test code,
 shared rules and dependencies back to every affected scenario. Preserve
 distinct obligations. Retire a case only when its requirement was withdrawn
 by decision or equivalent coverage has been demonstrated. Keep the reason.
+
+## Review test ownership and cost
+
+Before release, trace every test and its environment back to a current
+outcome, responsible project and target. Include manual checks, fixtures,
+helpers, conditional imports, data, services, CI setup and test-only
+dependencies. Compare the failures that overlapping checks can detect.
+Two checks at different boundaries may both be necessary. A passing test
+can still exercise a withdrawn feature.
+
+Record the decision or equivalent evidence before retirement. Verify other
+callers before removing shared setup. Update cases, plans, procedures and
+environment instructions together. Preserve obligations that still apply.
+Rerun full discovery and coverage with only the remaining prerequisites.
+Report missing evidence to its owner. An unexplained gap blocks release.
 
 ## Review required evidence
 
@@ -185,7 +200,10 @@ satisfy it. The example method IDs need project implementations.
 - With no selector, run all cases and the complete discovery suite under
   `tests/`. Report additional checks separately. Keep them during adoption
   until their obligations are understood. An incomplete or failed discovery
-  run cannot pass. Focused selections exercise their own checks only.
+  run cannot pass. Full discovery names each unmapped method and each
+  procedure referenced by no case, including manual procedures. These are
+  review findings and leave execution status unchanged. Focused selections
+  exercise their own checks only and omit this whole-suite comparison.
 - Exit 0 means a valid listing or successful execution of the requested
   scope. Exit 1 indicates failure. Exit 2 indicates an invalid request,
   blocked verification or pending work. Failure takes precedence over gaps.
@@ -201,6 +219,9 @@ remain project decisions. The skill requires no running BMForge service.
 
 ## Acceptance checks
 
+- Leave a passing unmapped method and an unused manual procedure. Verify
+  full discovery names both, ignores a shared procedure still in use and
+  clears the findings after cleanup. Check a focused run separately.
 - Derive a success and an exception independently. Give a reviewer a passing
   check with indistinguishable inputs. Identify the missing observation and
   demonstrate a check that detects the defect.

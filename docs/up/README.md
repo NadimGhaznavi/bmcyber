@@ -12,3 +12,5 @@
   See the [Magnolia review](magnolia.md) for verification scope.
 - [UC-APPLICATIONS · Register an application for shared services](applications.md)
   covers the JSON handoff, NodePort exposure and native journal policies.
+- [UC-MANAGED-ROUTE, UC-ROUTE-INSPECTION and UC-ROUTE-RECOVERY](managed-routing.md)
+  cover the BMOps operator exchange, serving state and interrupted changes.

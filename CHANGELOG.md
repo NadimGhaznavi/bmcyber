@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Summary
+
+BMOps can preview an internal route offline before requesting activation.
+The project can again check all 15 pinned BMForge skills against upstream,
+including the revised containerization bundle.
+
+### Added
+
+- Add the managed route v1 preview, disabled v2 candidate and BMSandbox
+  request examples for operator integration tests (#4).
+
+### Changed
+
+- Refresh the project-local BMForge manager and skills to `25574794dee6`.
+  The containerization skill drops three provisioning and verification
+  templates. BMCyber's own deployment scripts are unchanged.
+
 ## [0.5.1] - 2026-12-23 @ 06:22
 
 ### Summary

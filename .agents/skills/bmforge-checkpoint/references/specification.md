@@ -5,7 +5,7 @@ locale: en-US
 language_name: English
 translation_key: bmforge-component-checkpoint
 component_id: "bmforge.checkpoint"
-spec_version: "0.1.0"
+spec_version: "0.2.0"
 spec_status: "draft"
 ---
 
@@ -71,6 +71,29 @@ owner if the decision must always agree. Two packages that each need the
 same file offline can share its source while keeping both delivered copies.
 Test the actual packages before concluding that either copy is redundant.
 
+## Review the test environment
+
+Apply the same seven steps to the test suite and everything needed to
+run it. Include the whole test environment before each release, even
+when the production diff is small. Start with current actor outcomes
+and trace cases back to their owners. Then work from test methods,
+helpers, fixtures, setup scripts, CI jobs, services, flags and dependency
+pins to the observations that need them. Check conditional, manual,
+platform-specific and dynamically discovered uses.
+
+Challenge passing tests as well as failures. Identify a defect each
+check can expose and compare overlapping checks by outcome and target.
+Keep separate evidence for distinct risks. For a behaviour owned elsewhere,
+verify the boundary with the owner’s contract or tests and retain local
+integration checks where the project depends on them.
+
+Record what was kept, retired or transferred and why. Retire a check only
+after a decision withdraws its obligation or equivalent coverage is shown.
+Remove its exclusive setup together with the case and model links. Rerun
+discovery, review coverage and exercise the remaining suite in an environment
+without the retired dependencies. Block a pass for an unexplained gap or
+unverified removal. A passing suite alone cannot settle ownership.
+
 ## Release decision
 
 Use the existing project review record. Identify the baseline, candidate,
@@ -115,6 +138,12 @@ component, scanner or service.
 
 ## Acceptance checks
 
+- In a disposable suite leave a passing test for a withdrawn feature,
+  its private fixture and test dependency, plus a shared helper used by
+  a failure case. Trace the withdrawal, remove only the obsolete chain
+  and show the failure case still detects a fault without the dependency.
+  Withhold the withdrawal decision and equivalent evidence in a second
+  review. Require the reviewer to preserve the check and flag the gap.
 - Exercise both modes on work spanning two commits with a duplicate rule,
   an obsolete branch, a trial setting and an incorrect shortcut. Verify the
   full release review reaches the earlier commit and tests the repaired
